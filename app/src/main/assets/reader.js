@@ -17,12 +17,13 @@
       + ' !important;font:600 15px sans-serif !important;}';
     base += '.__shelfHl,.__shelfHl *{background-color:rgba(255,213,74,.42) !important;border-radius:2px;}';
     var w = W();
-    // Tablets: a centred column when scrolling, and two pages side by side when wide enough.
+    // Tablets: a centred column when scrolling.
     var pad = w >= 600 ? 44 : 22;
     if (c.mode === 'scroll') {
       return base + 'body{max-width:720px !important;margin:0 auto !important;padding:22px ' + pad + 'px 56px !important;}';
     }
-    var cols = w >= 840 ? 2 : 1;
+    // One page or two side by side, as chosen in the reader.
+    var cols = c.spread === undefined ? (w >= 840 ? 2 : 1) : (c.spread ? 2 : 1);
     return base
       + 'html{height:100% !important;overflow:hidden !important;}'
       + 'body{box-sizing:border-box !important;width:100vw !important;height:100vh !important;'

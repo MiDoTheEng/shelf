@@ -240,6 +240,19 @@ final class PdfPageView extends View {
         invalidate();
     }
 
+    /** Shows no page: the empty right-hand side after a book's last page. */
+    void blank() {
+        waiting = false;
+        waitingInk = null;
+        previous = null;
+        previousInk = null;
+        curling = null;
+        ink = null;
+        live = null;
+        setSelection(null, false);
+        setBitmap(null, true);
+    }
+
     void setNight(boolean on) {
         paper = on ? 0xFF16161A : 0xFFFFFFFF;
         fadePaint.setColorFilter(on ? PdfActivity.INVERT : null);

@@ -103,7 +103,15 @@ public class PdfActivity extends Activity {
 
     // Page by page.
     private boolean paged;
+    /** The page being worked on: the only one, or in two-page view the one last touched. */
     private PdfPageView pageView;
+    /** Two-page view: pages[0] shows pagedPage, pages[1] the page after it. */
+    private final PdfPageView[] pages = new PdfPageView[2];
+    private LinearLayout pagesBox;
+    private boolean spread;
+    private int active;
+    private TextView spreadButton;
+    /** The first page on screen: in two-page view, the earlier of the two. */
     private volatile int pagedPage;
     private volatile int pagedGen;
     private final HashMap<Integer, Bitmap> near = new HashMap<>();
@@ -142,13 +150,20 @@ public class PdfActivity extends Activity {
 
     /** The strokes and highlights on a page at one moment (strokes never change once drawn). */
     private static final class Snap {
+        final int page;
         final java.util.ArrayList<Ink.Stroke> strokes;
         final java.util.ArrayList<Ink.Mark> marks;
 
-        Snap(Ink.Page p) {
+        Snap(Ink.Page p, int page) {
+            this.page = page;
             strokes = new java.util.ArrayList<>(p.strokes);
             marks = new java.util.ArrayList<>(p.marks);
         }
+    }
+
+    /** The page being drawn on, highlighted or selected in. */
+    private int curPage() {
+        return pagedPage + (spread ? active : 0);
     }
     private TextView[] toolPills;
     private View[] colorDots;
@@ -199,7 +214,7 @@ public class PdfActivity extends Activity {
                 return Math.max(1, value.getByteCount() / 1024);
             }
         };
-        baseWidth = getResources().getDisplayMetrics().widthPixels;
+        baseWidth = getResources().getDisplayMetrics().widthPixels / (spread ? 2 : 1);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF0A0A0D);
@@ -255,61 +270,18 @@ public class PdfActivity extends Activity {
         root.addView(sideways, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
-        pageView = new PdfPageView(this);
-        pageView.setNight(night);
-        pageView.listener = new PdfPageView.Listener() {
-            @Override public Bitmap peek(int delta) {
-                int target = pagedPage + delta;
-                if (target < 0 || target >= pageCount) return null;
-                return near.get(target);
-            }
-
-            @Override public Ink.Page peekInk(int delta) {
-                return ink.page(pagedPage + delta);
-            }
-
-            @Override public void onTurn(int delta) {
-                int target = pagedPage + delta;
-                if (target < 0) {
-                    Ui.toast(PdfActivity.this, "This is the first page");
-                } else if (target >= pageCount) {
-                    Ui.toast(PdfActivity.this, "This is the last page");
-                } else {
-                    showPage(target, delta);
-                }
-            }
-
-            @Override public void onTap() {
-                toggleBar();
-            }
-
-            @Override public void onZoomSettled(float z) {
-                if (z > 1.3f) renderPaged(pagedPage, Math.min(z, 3f));
-            }
-
-            @Override public void onSelect(PdfSelect.Bound a, PdfSelect.Bound b, boolean word) {
-                requestSelect(a, b, word);
-            }
-
-            @Override public void onSelectClear() {
-                clearSelection();
-            }
-
-            @Override public void onInkStart() {
-                startOfChange = new Snap(ink.page(pagedPage));
-            }
-
-            @Override public void onInkChanged() {
-                ink.dirty = true;
-                if (startOfChange != null) remember(startOfChange);
-                startOfChange = null;
-                refreshUndo();
-                // Saved (and sent to the other devices) once the pen rests for a moment.
-                pageView.removeCallbacks(saveInk);
-                pageView.postDelayed(saveInk, 15000);
-            }
-        };
-        root.addView(pageView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+        spread = prefs.getBoolean("spread", false);
+        if (spread) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        baseWidth = getResources().getDisplayMetrics().widthPixels / (spread ? 2 : 1);
+        pagesBox = new LinearLayout(this);
+        pagesBox.setOrientation(LinearLayout.HORIZONTAL);
+        for (int k = 0; k < 2; k++) {
+            pages[k] = new PdfPageView(this);
+            pages[k].setNight(night);
+            pages[k].listener = listenerFor(k);
+        }
+        pageView = pages[0];
+        root.addView(pagesBox, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout bar = Ui.bar(this);
@@ -327,6 +299,14 @@ public class PdfActivity extends Activity {
         });
         star.setTextColor(BookView.GOLD);
         star.setContentDescription("Bookmark");
+        spreadButton = Ui.barButton(this, "", 17, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                setSpread(!spread);
+            }
+        });
+        spreadButton.setTextColor(BookView.GOLD);
+        refreshSpreadButton();
+        bar.addView(spreadButton);
         bar.addView(star);
         TextView more = Ui.barButton(this, "⋮", 22, new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -520,7 +500,7 @@ public class PdfActivity extends Activity {
     @Override public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         if (renderer == null) return;
-        baseWidth = getResources().getDisplayMetrics().widthPixels;
+        baseWidth = getResources().getDisplayMetrics().widthPixels / (spread ? 2 : 1);
         if (penButton != null) {
             penButton.post(new Runnable() {
                 @Override public void run() {
@@ -566,7 +546,8 @@ public class PdfActivity extends Activity {
     private void updatePill() {
         if (pill == null) return;
         int p = currentPage();
-        pill.setText((p + 1) + " / " + pageCount);
+        boolean two = paged && spread && p + 1 < pageCount;
+        pill.setText((two ? (p + 1) + "\u2013" + (p + 2) : String.valueOf(p + 1)) + " / " + pageCount);
         star.setText(markOn(p) != null ? "★" : "☆");
     }
 
@@ -577,10 +558,11 @@ public class PdfActivity extends Activity {
             stopDrawing();
         }
         String mode = Ui.mode(prefs);
-        paged = !mode.equals("scroll");
-        pageView.mode = mode;
+        // Two pages side by side are always page by page.
+        paged = spread || !mode.equals("scroll");
+        layoutPages();
         sideways.setVisibility(paged ? View.GONE : View.VISIBLE);
-        pageView.setVisibility(paged ? View.VISIBLE : View.GONE);
+        pagesBox.setVisibility(paged ? View.VISIBLE : View.GONE);
         if (paged) {
             showPage(page, 0);
         } else {
@@ -592,16 +574,166 @@ public class PdfActivity extends Activity {
 
     // ------------------------------------------------------------ page by page
 
+    /** What a page view tells the reader. {@code k} is 0 for the first page on screen, 1 for the second. */
+    private PdfPageView.Listener listenerFor(final int k) {
+        return new PdfPageView.Listener() {
+            /** In two-page view the right-hand page turns forward and the left-hand one back. */
+            private int target(int delta) {
+                if (!spread) return pagedPage + delta;
+                if ((k == 0 && delta > 0) || (k == 1 && delta < 0)) return -1;
+                return pagedPage + k + 2 * delta;
+            }
+
+            @Override public Bitmap peek(int delta) {
+                int t = target(delta);
+                if (t < 0 || t >= pageCount) return null;
+                return near.get(t);
+            }
+
+            @Override public Ink.Page peekInk(int delta) {
+                int t = target(delta);
+                return ink.page(Math.max(0, t));
+            }
+
+            @Override public void onTurn(int delta) {
+                int t = pagedPage + (spread ? 2 * delta : delta);
+                if (t < 0) {
+                    Ui.toast(PdfActivity.this, "This is the first page");
+                } else if (t >= pageCount) {
+                    Ui.toast(PdfActivity.this, "This is the last page");
+                } else {
+                    showPage(t, delta);
+                }
+            }
+
+            @Override public void onTap() {
+                toggleBar();
+            }
+
+            @Override public void onZoomSettled(float z) {
+                if (z > 1.3f) renderPaged(pagedPage + k, Math.min(z, 3f));
+            }
+
+            @Override public void onSelect(PdfSelect.Bound a, PdfSelect.Bound b, boolean word) {
+                activate(k);
+                requestSelect(a, b, word);
+            }
+
+            @Override public void onSelectClear() {
+                clearSelection();
+            }
+
+            @Override public void onInkStart() {
+                activate(k);
+                startOfChange = new Snap(ink.page(curPage()), curPage());
+            }
+
+            @Override public void onInkChanged() {
+                ink.dirty = true;
+                if (startOfChange != null) remember(startOfChange);
+                startOfChange = null;
+                refreshUndo();
+                // Saved (and sent to the other devices) once the pen rests for a moment.
+                pagesBox.removeCallbacks(saveInk);
+                pagesBox.postDelayed(saveInk, 15000);
+            }
+        };
+    }
+
+    /** The page you touch becomes the one tools and selection work on. */
+    private void activate(int k) {
+        if (!spread) k = 0;
+        if (active == k) return;
+        clearSelection();
+        active = k;
+        pageView = pages[k];
+    }
+
+    /** Lays out one page, or two side by side like an open book. */
+    private void layoutPages() {
+        pagesBox.removeAllViews();
+        String mode = Ui.mode(prefs);
+        // Two pages always turn sideways; right-to-left books have the earlier page on the right.
+        boolean rtl = mode.equals("right");
+        for (PdfPageView v : pages) v.mode = spread ? (rtl ? "right" : "left") : mode;
+        if (!spread) {
+            pagesBox.addView(pages[0], new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            pages[1].blank();
+            active = 0;
+            pageView = pages[0];
+            return;
+        }
+        PdfPageView first = rtl ? pages[1] : pages[0], second = rtl ? pages[0] : pages[1];
+        pagesBox.addView(first, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        pagesBox.addView(second, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+    }
+
+    /** Switches between one page and two side by side, staying where you are. */
+    private void setSpread(boolean on) {
+        if (on == spread) return;
+        int at = currentPage() + (spread ? active : 0);
+        if (drawing) stopDrawing();
+        clearSelection();
+        spread = on;
+        prefs.edit().putBoolean("spread", on).apply();
+        // Two pages read best sideways; one page goes back to however the device is held.
+        setRequestedOrientation(on ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        refreshSpreadButton();
+        baseWidth = getResources().getDisplayMetrics().widthPixels / (spread ? 2 : 1);
+        pagedGen++;
+        near.clear();
+        pagedPending.clear();
+        applyMode(at);
+    }
+
+    private void refreshSpreadButton() {
+        if (spreadButton == null) return;
+        spreadButton.setText(spread ? "\u25AF" : "\u25AF\u25AF");
+        spreadButton.setContentDescription(spread ? "One page" : "Two pages side by side");
+    }
+
+    /** Hands a freshly drawn page to whichever view shows it. */
+    private void deliver(int pos, Bitmap result, float scale) {
+        for (int k = 0; k < (spread ? 2 : 1); k++) {
+            if (pos != pagedPage + k) continue;
+            PdfPageView v = pages[k];
+            if (scale == 1f) {
+                if (v.isWaiting()) v.arrived(result);
+                else if (v.zoom() <= 1.3f) v.setBitmap(result, false);
+            } else if (v.zoom() > 1.3f) {
+                v.setBitmap(result, false);
+            }
+        }
+    }
+
+    /** How many pages either side of the current one stay drawn and ready. */
+    private int window() {
+        return spread ? 4 : 2;
+    }
+
     private void showPage(int page, int direction) {
         clearSelection();
         pagedPage = Math.max(0, Math.min(pageCount - 1, page));
+        // Two pages go in pairs, like a book: first and second, third and fourth, …
+        if (spread) pagedPage -= pagedPage % 2;
         Iterator<Integer> it = near.keySet().iterator();
-        while (it.hasNext()) if (Math.abs(it.next() - pagedPage) > 2) it.remove();
+        while (it.hasNext()) if (Math.abs(it.next() - pagedPage) > window()) it.remove();
         Bitmap ready = near.get(pagedPage);
         if (ink.dirty) ink.save();
         // The current page stays on screen until the new one is drawn, then turns over to it
-        // like paper: no black flash in between.
-        pageView.turnTo(ready, ink.page(pagedPage), direction);
+        // like paper: no black flash in between. With two pages, the right-hand page turns
+        // going forward and the left-hand one going back, the other simply changes.
+        pages[0].turnTo(ready, ink.page(pagedPage), spread ? Math.min(direction, 0) : direction);
+        if (spread) {
+            if (pagedPage + 1 < pageCount) {
+                Bitmap second = near.get(pagedPage + 1);
+                pages[1].turnTo(second, ink.page(pagedPage + 1), Math.max(direction, 0));
+                if (second == null) renderPaged(pagedPage + 1, 1f);
+            } else {
+                pages[1].blank();
+            }
+        }
         // Each page keeps its own undo history while you're on it.
         redoStack.clear();
         undoStack.clear();
@@ -610,7 +742,8 @@ public class PdfActivity extends Activity {
         if (ready == null) renderPaged(pagedPage, 1f);
         // Get the next two pages ready in the reading direction, and one behind.
         int step = direction < 0 ? -1 : 1;
-        int[] soon = {pagedPage + step, pagedPage + 2 * step, pagedPage - step};
+        int[] soon = spread ? new int[]{pagedPage + 2 * step, pagedPage + 2 * step + 1, pagedPage - 2 * step,
+                pagedPage - 2 * step + 1} : new int[]{pagedPage + step, pagedPage + 2 * step, pagedPage - step};
         for (int p : soon) {
             if (p >= 0 && p < pageCount && !near.containsKey(p)) renderPaged(p, 1f);
         }
@@ -625,7 +758,7 @@ public class PdfActivity extends Activity {
             @Override public void run() {
                 Bitmap bmp = null;
                 try {
-                    if (!closed && gen == pagedGen && Math.abs(pos - pagedPage) <= 2) {
+                    if (!closed && gen == pagedGen && Math.abs(pos - pagedPage) <= window()) {
                         PdfRenderer.Page page = renderer.openPage(pos);
                         try {
                             float a = page.getHeight() / (float) Math.max(1, page.getWidth());
@@ -650,16 +783,8 @@ public class PdfActivity extends Activity {
                     @Override public void run() {
                         if (gen == pagedGen) pagedPending.remove(key);
                         if (closed || gen != pagedGen || result == null) return;
-                        if (scale == 1f) {
-                            if (Math.abs(pos - pagedPage) <= 2) near.put(pos, result);
-                            if (pos == pagedPage && pageView.isWaiting()) {
-                                pageView.arrived(result);
-                            } else if (pos == pagedPage && pageView.zoom() <= 1.3f) {
-                                pageView.setBitmap(result, false);
-                            }
-                        } else if (pos == pagedPage && pageView.zoom() > 1.3f) {
-                            pageView.setBitmap(result, false);
-                        }
+                        if (scale == 1f && Math.abs(pos - pagedPage) <= window()) near.put(pos, result);
+                        deliver(pos, result, scale);
                     }
                 });
             }
@@ -672,7 +797,7 @@ public class PdfActivity extends Activity {
         selGen++;
         selNext = null;
         selection = null;
-        if (pageView != null) pageView.setSelection(null, false);
+        for (PdfPageView v : pages) if (v != null) v.setSelection(null, false);
         if (quoteBar != null) quoteBar.setVisibility(View.GONE);
     }
 
@@ -685,7 +810,7 @@ public class PdfActivity extends Activity {
         selBusy = true;
         if (word) selGen++;
         final int gen = selGen;
-        final int page = pagedPage;
+        final int page = curPage();
         exec.execute(new Runnable() {
             @Override public void run() {
                 PdfSelect.Result found = null;
@@ -706,7 +831,7 @@ public class PdfActivity extends Activity {
                     @Override public void run() {
                         selBusy = false;
                         if (closed || isDestroyed()) return;
-                        if (gen == selGen && page == pagedPage && paged) showSelection(result, word);
+                        if (gen == selGen && page == curPage() && paged) showSelection(result, word);
                         Object[] next = selNext;
                         selNext = null;
                         if (next != null) {
@@ -744,7 +869,7 @@ public class PdfActivity extends Activity {
     /** 0 saves the selection as a quote, 1 shares it, 2 translates it. */
     private void useSelection(int action) {
         String text = selection == null ? "" : Quotes.clean(selection.text);
-        int page = pagedPage;
+        int page = curPage();
         if (text.isEmpty()) {
             Ui.toast(this, "Select some text first");
         } else if (action == 2) {
@@ -906,6 +1031,13 @@ public class PdfActivity extends Activity {
 
     /** Big circle shows the tool in use; the small ones the other two, ready to swap in. */
     private void refreshTools() {
+        // Both pages of a spread draw with the same tool and colours.
+        for (PdfPageView v : pages) {
+            if (v == null || v == pageView) continue;
+            v.tool = pageView.tool;
+            v.penColor = pageView.penColor;
+            v.markerColor = pageView.markerColor;
+        }
         if (bigTool == null) return;
         int t = pageView.tool;
         bigTool.set(t, colorOf(t), drawing);
@@ -949,8 +1081,10 @@ public class PdfActivity extends Activity {
             // Every time drawing starts, the pen is red.
             pageView.penColor = 0xFFE53935;
             drawing = true;
-            pageView.setDrawing(true);
-            pageView.updateExclusion();
+            for (PdfPageView v : pages) {
+                v.setDrawing(true);
+                v.updateExclusion();
+            }
         }
         if (withMenu) {
             refreshDrawBar();
@@ -963,8 +1097,10 @@ public class PdfActivity extends Activity {
     private void stopDrawing() {
         drawing = false;
         drawBar.setVisibility(View.GONE);
-        pageView.setDrawing(false);
-        pageView.updateExclusion();
+        for (PdfPageView v : pages) {
+            v.setDrawing(false);
+            v.updateExclusion();
+        }
         if (ink.dirty) ink.save();
         refreshTools();
     }
@@ -983,27 +1119,29 @@ public class PdfActivity extends Activity {
     }
 
     private void restore(Snap snap) {
-        Ink.Page p = ink.page(pagedPage);
+        Ink.Page p = ink.page(snap.page);
         p.strokes.clear();
         p.strokes.addAll(snap.strokes);
         p.marks.clear();
         p.marks.addAll(snap.marks);
         ink.dirty = true;
-        pageView.invalidate();
+        for (PdfPageView v : pages) v.invalidate();
         refreshUndo();
     }
 
     /** Takes back the last change on this page, whether drawing, erasing or highlighting. */
     private void undo() {
         if (undoStack.isEmpty()) return;
-        redoStack.add(new Snap(ink.page(pagedPage)));
-        restore(undoStack.remove(undoStack.size() - 1));
+        Snap back = undoStack.remove(undoStack.size() - 1);
+        redoStack.add(new Snap(ink.page(back.page), back.page));
+        restore(back);
     }
 
     private void redo() {
         if (redoStack.isEmpty()) return;
-        undoStack.add(new Snap(ink.page(pagedPage)));
-        restore(redoStack.remove(redoStack.size() - 1));
+        Snap again = redoStack.remove(redoStack.size() - 1);
+        undoStack.add(new Snap(ink.page(again.page), again.page));
+        restore(again);
     }
 
     /** Puts the pen tools right beside the pen button. */
@@ -1050,8 +1188,8 @@ public class PdfActivity extends Activity {
             m.rects[k++] = r.right;
             m.rects[k++] = r.bottom * aspect;
         }
-        remember(new Snap(ink.page(pagedPage)));
-        ink.page(pagedPage).marks.add(m);
+        remember(new Snap(ink.page(curPage()), curPage()));
+        ink.page(curPage()).marks.add(m);
         ink.dirty = true;
         refreshUndo();
         ink.save();
@@ -1198,7 +1336,7 @@ public class PdfActivity extends Activity {
                         } else if (which == 4) {
                             night = !night;
                             prefs.edit().putBoolean("pdfNight", night).apply();
-                            pageView.setNight(night);
+                            for (PdfPageView v : pages) v.setNight(night);
                             adapter.notifyDataSetChanged();
                         } else {
                             CoverPicker.usePage(PdfActivity.this, book, currentPage(), new Runnable() {

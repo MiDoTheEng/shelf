@@ -115,6 +115,15 @@ public class ReaderActivity extends Activity {
         }));
         top.addView(Ui.barTitle(this, book.title), new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        spread = prefs.getBoolean("spread", false);
+        if (spread) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        spreadButton = Ui.barButton(this, "", 17, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                setSpread(!spread);
+            }
+        });
+        spreadButton.setTextColor(BookView.GOLD);
+        refreshSpreadButton();
         star = Ui.barButton(this, "☆", 21, new View.OnClickListener() {
             @Override public void onClick(View v) {
                 toggleBookmark();
@@ -122,6 +131,7 @@ public class ReaderActivity extends Activity {
         });
         star.setTextColor(BookView.GOLD);
         star.setContentDescription("Bookmark");
+        top.addView(spreadButton);
         top.addView(star);
         top.addView(Ui.barButton(this, "Aa", 16, new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -327,7 +337,7 @@ public class ReaderActivity extends Activity {
                 }
                 if (action == MotionEvent.ACTION_MOVE && !multi && !selecting && paged() && !turning) {
                     int delta = swipe(e.getX() - downX, e.getY() - downY, Ui.dp(ReaderActivity.this, 14),
-                            Ui.mode(prefs));
+                            turnMode());
                     if (delta != 0 && hold(delta, e, downX, downY)) return true;
                 }
                 flings.onTouchEvent(e);
@@ -340,7 +350,7 @@ public class ReaderActivity extends Activity {
                 } else if (action == MotionEvent.ACTION_UP && !multi && !selecting && paged()) {
                     float dx = e.getX() - downX, dy = e.getY() - downY;
                     float min = Ui.dp(ReaderActivity.this, 52);
-                    String mode = Ui.mode(prefs);
+                    String mode = turnMode();
                     int delta = swipe(dx, dy, min, mode);
                     if (delta != 0) turnPage(delta, mode);
                 }
@@ -361,8 +371,45 @@ public class ReaderActivity extends Activity {
         }, 3200);
     }
 
+    /** Two pages side by side, like an open book. */
+    private boolean spread;
+    private TextView spreadButton;
+
+    /** How pages turn: the chosen way, or sideways when two pages are side by side. */
+    private String turnMode() {
+        String m = Ui.mode(prefs);
+        return spread ? (m.equals("right") ? "right" : "left") : m;
+    }
+
+    /**
+     * Which half of the screen curls when turning two pages: the right-hand page going forward
+     * and the left-hand one going back (the other way round for right-to-left books).
+     */
+    private int curlHalf(int delta) {
+        if (!spread) return CurlView.WHOLE;
+        boolean rtl = turnMode().equals("right");
+        return (delta > 0) != rtl ? CurlView.RIGHT : CurlView.LEFT;
+    }
+
+    private void setSpread(boolean on) {
+        if (on == spread) return;
+        spread = on;
+        prefs.edit().putBoolean("spread", on).apply();
+        // Two pages read best sideways; one page goes back to however the device is held.
+        setRequestedOrientation(on ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        refreshSpreadButton();
+        inject(-1f);
+    }
+
+    private void refreshSpreadButton() {
+        if (spreadButton == null) return;
+        spreadButton.setText(spread ? "\u25AF" : "\u25AF\u25AF");
+        spreadButton.setContentDescription(spread ? "One page" : "Two pages side by side");
+    }
+
     private boolean paged() {
-        return !Ui.mode(prefs).equals("scroll");
+        return spread || !Ui.mode(prefs).equals("scroll");
     }
 
     // --------------------------------------------------------------- navigation
@@ -401,7 +448,7 @@ public class ReaderActivity extends Activity {
         }
         turning = true;
         // The page you leave curls away: forward toward the spine, back the other way.
-        final CurlView sheet = new CurlView(old, delta > 0 ? mode : PageCurl.mirror(mode));
+        final CurlView sheet = new CurlView(old, delta > 0 ? mode : PageCurl.mirror(mode), curlHalf(delta));
         root.addView(sheet, root.indexOfChild(web) + 1, new FrameLayout.LayoutParams(web.getWidth(), web.getHeight()));
         sheet.setX(web.getX());
         sheet.setY(web.getY());
@@ -434,7 +481,7 @@ public class ReaderActivity extends Activity {
         android.graphics.Bitmap old = snapshot();
         if (old == null) return false;
         turning = true;
-        CurlView sheet = new CurlView(old, delta > 0 ? Ui.mode(prefs) : PageCurl.mirror(Ui.mode(prefs)));
+        CurlView sheet = new CurlView(old, delta > 0 ? turnMode() : PageCurl.mirror(turnMode()), curlHalf(delta));
         root.addView(sheet, root.indexOfChild(web) + 1, new FrameLayout.LayoutParams(web.getWidth(), web.getHeight()));
         sheet.setX(web.getX());
         sheet.setY(web.getY());
@@ -470,10 +517,10 @@ public class ReaderActivity extends Activity {
             this.delta = delta;
             this.sheet = sheet;
             this.old = old;
-            this.mode = delta > 0 ? Ui.mode(prefs) : PageCurl.mirror(Ui.mode(prefs));
+            this.mode = delta > 0 ? turnMode() : PageCurl.mirror(turnMode());
             this.downX = downX;
             this.downY = downY;
-            rect.set(0, 0, web.getWidth(), web.getHeight());
+            rect.set(sheet.curlRect());
             PageCurl.local(rect, mode, downX, downY, loc);
             startA = loc[0];
             boolean vertical = "up".equals(mode) || "down".equals(mode);
@@ -600,13 +647,39 @@ public class ReaderActivity extends Activity {
         private final android.graphics.Paint paint =
                 new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
         private final android.graphics.RectF rect = new android.graphics.RectF();
+        static final int WHOLE = 0, RIGHT = 1, LEFT = 2;
+        /** With two pages: the half that curls, the other half staying put until the turn ends. */
+        private final int half;
+        private android.graphics.Bitmap halfPage;
+        private final android.graphics.Rect still = new android.graphics.Rect();
+        private final android.graphics.RectF stillAt = new android.graphics.RectF();
 
-        CurlView(android.graphics.Bitmap page, String mode) {
+        CurlView(android.graphics.Bitmap page, String mode, int half) {
             super(ReaderActivity.this);
             this.page = page;
             this.mode = mode;
+            this.half = half;
             // The back of the page takes the colour of the page's own background.
             paper = page.getPixel(Math.min(3, page.getWidth() - 1), Math.min(3, page.getHeight() - 1)) | 0xFF000000;
+            if (half != WHOLE) {
+                int w = page.getWidth(), h = page.getHeight(), mid = w / 2;
+                try {
+                    halfPage = half == RIGHT ? android.graphics.Bitmap.createBitmap(page, mid, 0, w - mid, h)
+                            : android.graphics.Bitmap.createBitmap(page, 0, 0, mid, h);
+                } catch (Throwable t) {
+                    halfPage = null;
+                }
+                if (half == RIGHT) still.set(0, 0, mid, h);
+                else still.set(mid, 0, w, h);
+                stillAt.set(still.left, still.top, still.right, still.bottom);
+            }
+        }
+
+        /** Where the curling page sits, in the book's own coordinates. */
+        android.graphics.RectF curlRect() {
+            int w = page.getWidth(), h = page.getHeight(), mid = w / 2;
+            if (half == WHOLE || halfPage == null) return new android.graphics.RectF(0, 0, w, h);
+            return half == RIGHT ? new android.graphics.RectF(mid, 0, w, h) : new android.graphics.RectF(0, 0, mid, h);
         }
 
         void run(float from, float to) {
@@ -637,6 +710,12 @@ public class ReaderActivity extends Activity {
         }
 
         @Override protected void onDraw(android.graphics.Canvas canvas) {
+            if (half != WHOLE && halfPage != null) {
+                // Two pages: one stays as it was, the other curls over the next spread.
+                canvas.drawBitmap(page, still, stillAt, paint);
+                curl.draw(canvas, halfPage, curlRect(), paint, t, mode, paper, true);
+                return;
+            }
             rect.set(0, 0, getWidth(), getHeight());
             if (under != null) canvas.drawBitmap(under, null, rect, paint);
             curl.draw(canvas, page, rect, paint, t, mode, paper, true);
@@ -968,7 +1047,8 @@ public class ReaderActivity extends Activity {
             c.put("bg", bg);
             c.put("fg", fg);
             c.put("link", link);
-            c.put("mode", Ui.mode(prefs));
+            c.put("mode", spread ? turnMode() : Ui.mode(prefs));
+            c.put("spread", spread);
             c.put("f", (double) offset);
             c.put("hasNext", chapter + 1 < content.chapterCount());
             JSONArray marks = new JSONArray();
