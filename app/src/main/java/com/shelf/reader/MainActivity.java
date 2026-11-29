@@ -35,6 +35,8 @@ public class MainActivity extends Activity {
 
     private static final class Row {
         String header;
+        /** For a Library section's heading: its name, so tapping it can rename or remove it. */
+        String section;
         Book[] books;
         String hint;
     }
@@ -280,7 +282,26 @@ public class MainActivity extends Activity {
             library = found;
             libraryHint = "No books in your library match \u201C" + query + "\u201D";
         }
-        addShelf("Library", library, libraryHint);
+        // The Library in its sections, each with its own shelves, then the books in none.
+        List<String> names = sections();
+        if (names.isEmpty()) {
+            addShelf("Library", library, libraryHint);
+        } else {
+            boolean any = false;
+            for (String name : names) {
+                List<Book> in = new ArrayList<>();
+                for (Book b : library) if (b.section.equals(name)) in.add(b);
+                // While searching, sections with nothing matching step aside.
+                if (!query.isEmpty() && in.isEmpty()) continue;
+                any |= !in.isEmpty();
+                addShelf(name, in, "Long-press a book \u2192 Move to section").section = name;
+            }
+            List<Book> rest = new ArrayList<>();
+            for (Book b : library) if (b.section.isEmpty() || !names.contains(b.section)) rest.add(b);
+            if (!rest.isEmpty() || !any) {
+                addShelf("Other books", rest, query.isEmpty() ? "Every book is in a section" : libraryHint);
+            }
+        }
         subtitle.setText(total == 0 ? "Your shelves are empty" : total == 1 ? "1 book" : total + " books");
         adapter.notifyDataSetChanged();
     }
@@ -294,7 +315,8 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    private void addShelf(String name, List<Book> books, String emptyHint) {
+    /** Adds a heading and its shelves; returns the heading. */
+    private Row addShelf(String name, List<Book> books, String emptyHint) {
         Row head = new Row();
         head.header = name.toUpperCase() + (books.isEmpty() ? "" : "   ·   " + books.size());
         rows.add(head);
@@ -303,7 +325,7 @@ public class MainActivity extends Activity {
             r.books = new Book[0];
             r.hint = emptyHint;
             rows.add(r);
-            return;
+            return head;
         }
         for (int i = 0; i < books.size(); i += cols) {
             Row r = new Row();
@@ -311,6 +333,7 @@ public class MainActivity extends Activity {
             r.books = part.toArray(new Book[0]);
             rows.add(r);
         }
+        return head;
     }
 
     private final class RowAdapter extends BaseAdapter {
@@ -333,6 +356,19 @@ public class MainActivity extends Activity {
                 t.setTextColor(0xCCD4AF6A);
                 t.setPadding(Ui.dp(MainActivity.this, 22), Ui.dp(MainActivity.this, 22),
                         Ui.dp(MainActivity.this, 22), Ui.dp(MainActivity.this, 2));
+                final String section = row.section;
+                if (section != null) {
+                    // A section's name: tap it to rename, reorder or remove the section.
+                    t.setText(row.header + "   \u22EF");
+                    t.setOnClickListener(new View.OnClickListener() {
+                        @Override public void onClick(View v) {
+                            sectionMenu(section);
+                        }
+                    });
+                } else {
+                    t.setOnClickListener(null);
+                    t.setClickable(false);
+                }
                 return t;
             }
             ShelfRow shelf = convertView instanceof ShelfRow ? (ShelfRow) convertView
@@ -569,7 +605,8 @@ public class MainActivity extends Activity {
 
     private void menu(final Book b, final BookView from) {
         final String move = b.reading ? "Move back to Library" : "Move to Currently reading";
-        String[] items = {b.onlineOnly() ? "Download and open" : "Open", "Rename", "Change cover", move, "Delete"};
+        String[] items = {b.onlineOnly() ? "Download and open" : "Open", "Rename", "Change cover", move,
+                b.section.isEmpty() ? "Move to section\u2026" : "Section: " + b.section + "\u2026", "Delete"};
         new AlertDialog.Builder(this)
                 .setTitle(b.title)
                 .setItems(items, new DialogInterface.OnClickListener() {
@@ -586,12 +623,185 @@ public class MainActivity extends Activity {
                             });
                         } else if (which == 3) {
                             moveBook(b, from);
+                        } else if (which == 4) {
+                            chooseSection(b);
                         } else {
                             confirmDelete(b);
                         }
                     }
                 })
                 .show();
+    }
+
+    // ------------------------------------------------------------ Library sections
+
+    /**
+     * The Library's sections in the order chosen on this device, then any that arrived from
+     * another device. Kept on this device; each book's own section syncs with the book.
+     */
+    private List<String> sections() {
+        List<String> out = new ArrayList<>();
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(
+                    getSharedPreferences("shelf", MODE_PRIVATE).getString("sections", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                String n = a.optString(i, "").trim();
+                if (!n.isEmpty() && !out.contains(n)) out.add(n);
+            }
+        } catch (Exception ignored) {
+        }
+        List<String> more = new ArrayList<>();
+        for (Book b : lib.all()) {
+            if (!b.section.isEmpty() && !out.contains(b.section) && !more.contains(b.section)) more.add(b.section);
+        }
+        Collections.sort(more, String.CASE_INSENSITIVE_ORDER);
+        out.addAll(more);
+        return out;
+    }
+
+    private void saveSections(List<String> names) {
+        org.json.JSONArray a = new org.json.JSONArray();
+        for (String n : names) a.put(n);
+        getSharedPreferences("shelf", MODE_PRIVATE).edit().putString("sections", a.toString())
+                .putLong("sectionsTime", System.currentTimeMillis()).apply();
+        Sync.request(this);
+    }
+
+    private void setSection(Book b, String name) {
+        b.section = name;
+        b.sectionTime = System.currentTimeMillis();
+    }
+
+    /** Puts a book in a section, a new one, or none. */
+    private void chooseSection(final Book b) {
+        final List<String> names = sections();
+        final List<String> items = new ArrayList<>(names);
+        items.add("\uFF0B  New section\u2026");
+        if (!b.section.isEmpty()) items.add("No section");
+        int checked = names.indexOf(b.section);
+        new AlertDialog.Builder(this)
+                .setTitle("Section for \u201C" + b.title + "\u201D")
+                .setSingleChoiceItems(items.toArray(new String[0]), checked, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        dialog.dismiss();
+                        if (which < names.size()) {
+                            setSection(b, names.get(which));
+                            sectionsChanged();
+                        } else if (which == names.size()) {
+                            askSectionName("New section", "", new Name() {
+                                @Override public void picked(String name) {
+                                    List<String> now = sections();
+                                    if (!now.contains(name)) now.add(name);
+                                    saveSections(now);
+                                    setSection(b, name);
+                                    sectionsChanged();
+                                }
+                            });
+                        } else {
+                            setSection(b, "");
+                            sectionsChanged();
+                        }
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private interface Name {
+        void picked(String name);
+    }
+
+    private void askSectionName(String title, String start, final Name then) {
+        final EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setHint("e.g. Philosophy, Engineering, Novels");
+        field.setText(start);
+        field.setSelection(start.length());
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), 0);
+        box.addView(field);
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(box)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("OK", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        String name = field.getText().toString().trim().replaceAll("\\s+", " ");
+                        if (!name.isEmpty()) then.picked(name);
+                    }
+                })
+                .show();
+    }
+
+    /** Tapping a section's name: rename it, move it up or down, add another, or remove it. */
+    private void sectionMenu(final String name) {
+        final List<String> names = sections();
+        final int at = names.indexOf(name);
+        if (at < 0) return;
+        String[] items = {"Rename", "Move up", "Move down", "New section", "Delete section"};
+        new AlertDialog.Builder(this)
+                .setTitle(name)
+                .setItems(items, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        if (which == 0) {
+                            askSectionName("Rename section", name, new Name() {
+                                @Override public void picked(String to) {
+                                    if (to.equals(name)) return;
+                                    List<String> now = sections();
+                                    int i = now.indexOf(name);
+                                    now.remove(name);
+                                    if (!now.contains(to)) now.add(Math.max(0, Math.min(i, now.size())), to);
+                                    saveSections(now);
+                                    for (Book b : lib.all()) if (b.section.equals(name)) setSection(b, to);
+                                    sectionsChanged();
+                                }
+                            });
+                        } else if (which == 1 || which == 2) {
+                            int to = which == 1 ? at - 1 : at + 1;
+                            if (to < 0 || to >= names.size()) return;
+                            names.remove(at);
+                            names.add(to, name);
+                            saveSections(names);
+                            rebuild();
+                        } else if (which == 3) {
+                            askSectionName("New section", "", new Name() {
+                                @Override public void picked(String n) {
+                                    List<String> now = sections();
+                                    if (!now.contains(n)) now.add(at + 1, n);
+                                    saveSections(now);
+                                    rebuild();
+                                }
+                            });
+                        } else {
+                            confirmDeleteSection(name);
+                        }
+                    }
+                })
+                .show();
+    }
+
+    private void confirmDeleteSection(final String name) {
+        new AlertDialog.Builder(this)
+                .setTitle("Delete \u201C" + name + "\u201D?")
+                .setMessage("Its books stay in your Library, just without a section.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        List<String> now = sections();
+                        now.remove(name);
+                        saveSections(now);
+                        for (Book b : lib.all()) if (b.section.equals(name)) setSection(b, "");
+                        sectionsChanged();
+                    }
+                })
+                .show();
+    }
+
+    private void sectionsChanged() {
+        lib.save();
+        rebuild();
+        Sync.request(this);
     }
 
     // ------------------------------------------------------------ moving between shelves

@@ -294,6 +294,15 @@ final class Sync {
         if (out.wordsChanged) Words.save(c, out.words);
         saveDeleted(c, "q", delQ);
         saveDeleted(c, "w", delW);
+        // The Library's sections and their order: the latest change on any device wins.
+        android.content.SharedPreferences sp = c.getSharedPreferences("shelf", Context.MODE_PRIVATE);
+        long mine = sp.getLong("sectionsTime", 0);
+        if (remote.sections != null && remote.sectionsTime > mine) {
+            sp.edit().putString("sections", remote.sections).putLong("sectionsTime", remote.sectionsTime).apply();
+        } else if (mine > remote.sectionsTime) {
+            remote.sections = sp.getString("sections", "[]");
+            remote.sectionsTime = mine;
+        }
         return serialize(remote);
     }
 
@@ -434,6 +443,8 @@ final class Sync {
                     p.time = j.optLong("time", 0);
                     p.reading = j.optBoolean("reading", false);
                     p.shelfTime = j.optLong("shelfTime", 0);
+                    p.section = j.optString("section", "");
+                    p.sectionTime = j.optLong("sectionTime", 0);
                     p.marksTime = j.optLong("marksTime", 0);
                     JSONArray marks = j.optJSONArray("marks");
                     for (int i = 0; marks != null && i < marks.length(); i++) {
@@ -505,6 +516,12 @@ final class Sync {
                     if (j != null) d.history.put(k, History.fromJson(k, j));
                 }
             }
+            JSONObject sec = o.optJSONObject("sections");
+            if (sec != null) {
+                JSONArray list = sec.optJSONArray("list");
+                d.sections = list == null ? null : list.toString();
+                d.sectionsTime = sec.optLong("time", 0);
+            }
             JSONObject lib = o.optJSONObject("library");
             if (lib != null) {
                 Iterator<String> it = lib.keys();
@@ -565,6 +582,8 @@ final class Sync {
             j.put("time", p.time);
             j.put("reading", p.reading);
             j.put("shelfTime", p.shelfTime);
+            j.put("section", p.section);
+            j.put("sectionTime", p.sectionTime);
             j.put("marks", marks);
             j.put("marksTime", p.marksTime);
             books.put(e.getKey(), j);
@@ -638,6 +657,12 @@ final class Sync {
         o.put("deleted", del);
         o.put("library", lib);
         o.put("history", hist);
+        if (d.sections != null) {
+            JSONObject sec = new JSONObject();
+            sec.put("list", new JSONArray(d.sections));
+            sec.put("time", d.sectionsTime);
+            o.put("sections", sec);
+        }
         return o.toString(1);
     }
 }

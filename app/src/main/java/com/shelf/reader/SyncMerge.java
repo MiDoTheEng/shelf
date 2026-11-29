@@ -27,6 +27,8 @@ final class SyncMerge {
         long time;
         boolean reading;
         long shelfTime;
+        String section = "";
+        long sectionTime;
         final ArrayList<Book.Mark> marks = new ArrayList<>();
         long marksTime;
     }
@@ -61,6 +63,9 @@ final class SyncMerge {
         /** Deleted quotes ("set id" + newline + text) and words (lower-case text), with when. */
         final HashMap<String, Long> deletedQuotes = new HashMap<>();
         final HashMap<String, Long> deletedWords = new HashMap<>();
+        /** The Library's sections in order (a JSON list), and when that list last changed. */
+        String sections;
+        long sectionsTime;
     }
 
     /** What changed on this device. */
@@ -118,6 +123,8 @@ final class SyncMerge {
                 copyPosition(b, r, device);
                 r.reading = b.reading;
                 r.shelfTime = b.shelfTime;
+                r.section = b.section;
+                r.sectionTime = b.sectionTime;
                 r.marks.addAll(b.marks);
                 r.marksTime = b.marksTime;
                 r.title = b.title;
@@ -159,6 +166,15 @@ final class SyncMerge {
             } else if (b.shelfTime > r.shelfTime) {
                 r.reading = b.reading;
                 r.shelfTime = b.shelfTime;
+            }
+            // Its Library section: the latest change on any device wins.
+            if (r.sectionTime > b.sectionTime) {
+                if (!b.section.equals(r.section)) out.booksChanged = true;
+                b.section = r.section;
+                b.sectionTime = r.sectionTime;
+            } else if (b.sectionTime > r.sectionTime) {
+                r.section = b.section;
+                r.sectionTime = b.sectionTime;
             }
             if (r.marksTime > b.marksTime) {
                 b.marks.clear();

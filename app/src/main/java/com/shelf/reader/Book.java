@@ -40,6 +40,9 @@ final class Book {
     String key = "";
     /** When the reading position, the shelf, and the bookmarks were last changed. */
     long posTime, shelfTime, marksTime;
+    /** The Library section (topic) the book sits in; empty when it has none. */
+    String section = "";
+    long sectionTime;
     /** A position from another device, waiting to be offered when the book is opened. */
     int pendingChapter;
     float pendingOffset, pendingProgress;
@@ -102,6 +105,8 @@ final class Book {
         o.put("key", key);
         o.put("posTime", posTime);
         o.put("shelfTime", shelfTime);
+        o.put("section", section);
+        o.put("sectionTime", sectionTime);
         o.put("marksTime", marksTime);
         o.put("pendingChapter", pendingChapter);
         o.put("pendingOffset", (double) pendingOffset);
@@ -149,6 +154,8 @@ final class Book {
         b.key = o.optString("key", "");
         b.posTime = o.optLong("posTime", 0);
         b.shelfTime = o.optLong("shelfTime", 0);
+        b.section = o.optString("section", "");
+        b.sectionTime = o.optLong("sectionTime", 0);
         b.marksTime = o.optLong("marksTime", 0);
         b.pendingChapter = o.optInt("pendingChapter", 0);
         b.pendingOffset = (float) o.optDouble("pendingOffset", 0);
