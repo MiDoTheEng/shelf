@@ -63,6 +63,8 @@ final class SyncMerge {
         /** Deleted quotes ("set id" + newline + text) and words (lower-case text), with when. */
         final HashMap<String, Long> deletedQuotes = new HashMap<>();
         final HashMap<String, Long> deletedWords = new HashMap<>();
+        /** Quotes posted on X (quote text), with when; a negative time means put back in the queue. */
+        final HashMap<String, Long> posted = new HashMap<>();
         /** The Library's sections in order (a JSON list), and when that list last changed. */
         String sections;
         long sectionsTime;

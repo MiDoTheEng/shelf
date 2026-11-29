@@ -69,6 +69,11 @@ public class QuotesActivity extends Activity {
                 }
             }));
         } else {
+            bar.addView(Ui.barButton(this, "Post to X", 13, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    startActivity(new Intent(QuotesActivity.this, XQueueActivity.class));
+                }
+            }));
             bar.addView(Ui.barButton(this, "Backup", 13, new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     backupMenu();
@@ -205,8 +210,17 @@ public class QuotesActivity extends Activity {
     private void quoteMenu(final Quotes.Quote q) {
         final String text = Quotes.shareText(set.title, set.author, q.text);
         new AlertDialog.Builder(this)
-                .setItems(new String[]{"Share", "Copy", "Delete"}, new DialogInterface.OnClickListener() {
+                .setItems(new String[]{"Post to X", "Share", "Copy", "Delete"}, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
+                        if (which == 0) {
+                            if (XQueue.openX(QuotesActivity.this, text)) {
+                                XQueue.markPosted(QuotesActivity.this, q.text, true);
+                            } else {
+                                Ui.toast(QuotesActivity.this, "Could not open X");
+                            }
+                            return;
+                        }
+                        which--;
                         if (which == 0) {
                             Quotes.share(QuotesActivity.this, text);
                         } else if (which == 1) {

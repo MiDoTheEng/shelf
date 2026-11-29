@@ -5,6 +5,15 @@
          answers every request from the book file itself and refuses all others. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- The once-a-day "quote for X" reminder, and setting it again after a restart. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- So the share to X opens the X app directly when it is installed. -->
+    <queries>
+        <package android:name="com.twitter.android" />
+    </queries>
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -50,6 +59,29 @@
         <activity
             android:name=".QuotesActivity"
             android:exported="false" />
+
+        <activity
+            android:name=".XQueueActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".XPostActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <receiver
+            android:name=".XReminder"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <activity
             android:name=".ReaderActivity"

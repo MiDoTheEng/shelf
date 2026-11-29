@@ -294,6 +294,9 @@ final class Sync {
         if (out.wordsChanged) Words.save(c, out.words);
         saveDeleted(c, "q", delQ);
         saveDeleted(c, "w", delW);
+        // Quotes posted on X: posted on one device means posted on all of them.
+        HashMap<String, Long> posted = XQueue.load(c, "posted");
+        if (XQueue.mergePosted(posted, remote.posted)) XQueue.save(c, "posted", posted);
         // The Library's sections and their order: the latest change on any device wins.
         android.content.SharedPreferences sp = c.getSharedPreferences("shelf", Context.MODE_PRIVATE);
         long mine = sp.getLong("sectionsTime", 0);
@@ -516,6 +519,7 @@ final class Sync {
                     if (j != null) d.history.put(k, History.fromJson(k, j));
                 }
             }
+            readTimes(o.optJSONObject("posted"), d.posted);
             JSONObject sec = o.optJSONObject("sections");
             if (sec != null) {
                 JSONArray list = sec.optJSONArray("list");
@@ -657,6 +661,9 @@ final class Sync {
         o.put("deleted", del);
         o.put("library", lib);
         o.put("history", hist);
+        JSONObject posted = new JSONObject();
+        for (Map.Entry<String, Long> e : d.posted.entrySet()) posted.put(e.getKey(), (long) e.getValue());
+        o.put("posted", posted);
         if (d.sections != null) {
             JSONObject sec = new JSONObject();
             sec.put("list", new JSONArray(d.sections));
