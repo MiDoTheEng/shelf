@@ -110,7 +110,7 @@ public class PdfActivity extends Activity {
     private LinearLayout pagesBox;
     private boolean spread;
     private int active;
-    private TextView spreadButton;
+    private SpreadIcon spreadButton;
     /** The first page on screen: in two-page view, the earlier of the two. */
     private volatile int pagedPage;
     private volatile int pagedGen;
@@ -299,12 +299,12 @@ public class PdfActivity extends Activity {
         });
         star.setTextColor(BookView.GOLD);
         star.setContentDescription("Bookmark");
-        spreadButton = Ui.barButton(this, "", 17, new View.OnClickListener() {
+        spreadButton = new SpreadIcon(this);
+        spreadButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 setSpread(!spread);
             }
         });
-        spreadButton.setTextColor(BookView.GOLD);
         refreshSpreadButton();
         bar.addView(spreadButton);
         bar.addView(star);
@@ -655,7 +655,10 @@ public class PdfActivity extends Activity {
         String mode = Ui.mode(prefs);
         // Two pages always turn sideways; right-to-left books have the earlier page on the right.
         boolean rtl = mode.equals("right");
-        for (PdfPageView v : pages) v.mode = spread ? (rtl ? "right" : "left") : mode;
+        for (PdfPageView v : pages) {
+            v.mode = spread ? (rtl ? "right" : "left") : mode;
+            v.hug = 0;
+        }
         if (!spread) {
             pagesBox.addView(pages[0], new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
             pages[1].blank();
@@ -664,6 +667,9 @@ public class PdfActivity extends Activity {
             return;
         }
         PdfPageView first = rtl ? pages[1] : pages[0], second = rtl ? pages[0] : pages[1];
+        // The two pages lean against each other at the spine, like an open book.
+        first.hug = -1;
+        second.hug = 1;
         pagesBox.addView(first, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         pagesBox.addView(second, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
     }
@@ -689,8 +695,7 @@ public class PdfActivity extends Activity {
 
     private void refreshSpreadButton() {
         if (spreadButton == null) return;
-        spreadButton.setText(spread ? "\u25AF" : "\u25AF\u25AF");
-        spreadButton.setContentDescription(spread ? "One page" : "Two pages side by side");
+        spreadButton.showOpenBook(!spread);
     }
 
     /** Hands a freshly drawn page to whichever view shows it. */

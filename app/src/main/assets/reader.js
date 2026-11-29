@@ -24,6 +24,18 @@
     }
     // One page or two side by side, as chosen in the reader.
     var cols = c.spread === undefined ? (w >= 840 ? 2 : 1) : (c.spread ? 2 : 1);
+    if (cols === 2 && c.spread) {
+      // Two pages like an open book: a soft fold down the middle, the paper darkening into
+      // it, and a hint of page edges at the outer sides. Drawn on the page behind the text,
+      // so it stays put while the text turns.
+      var dk = c.dark ? '0,0,0' : '60,40,20', a = c.dark ? 0.55 : 0.22;
+      base += 'html{background-color:' + c.bg + ' !important;background-image:'
+        + 'linear-gradient(to right,rgba(' + dk + ',' + (a * 0.6) + ') 0,rgba(' + dk + ',0) 10px,'
+        + 'rgba(' + dk + ',0) calc(50% - 46px),rgba(' + dk + ',' + (a * 0.45) + ') calc(50% - 10px),'
+        + 'rgba(' + dk + ',' + a + ') 50%,rgba(' + dk + ',' + (a * 0.45) + ') calc(50% + 10px),'
+        + 'rgba(' + dk + ',0) calc(50% + 46px),rgba(' + dk + ',0) calc(100% - 10px),rgba(' + dk + ',' + (a * 0.6) + ') 100%)'
+        + ' !important;}body{background:transparent !important;}';
+    }
     return base
       + 'html{height:100% !important;overflow:hidden !important;}'
       + 'body{box-sizing:border-box !important;width:100vw !important;height:100vh !important;'

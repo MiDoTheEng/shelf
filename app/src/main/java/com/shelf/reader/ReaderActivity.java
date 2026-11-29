@@ -117,12 +117,12 @@ public class ReaderActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         spread = prefs.getBoolean("spread", false);
         if (spread) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-        spreadButton = Ui.barButton(this, "", 17, new View.OnClickListener() {
+        spreadButton = new SpreadIcon(this);
+        spreadButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 setSpread(!spread);
             }
         });
-        spreadButton.setTextColor(BookView.GOLD);
         refreshSpreadButton();
         star = Ui.barButton(this, "☆", 21, new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -373,7 +373,7 @@ public class ReaderActivity extends Activity {
 
     /** Two pages side by side, like an open book. */
     private boolean spread;
-    private TextView spreadButton;
+    private SpreadIcon spreadButton;
 
     /** How pages turn: the chosen way, or sideways when two pages are side by side. */
     private String turnMode() {
@@ -404,8 +404,7 @@ public class ReaderActivity extends Activity {
 
     private void refreshSpreadButton() {
         if (spreadButton == null) return;
-        spreadButton.setText(spread ? "\u25AF" : "\u25AF\u25AF");
-        spreadButton.setContentDescription(spread ? "One page" : "Two pages side by side");
+        spreadButton.showOpenBook(!spread);
     }
 
     private boolean paged() {
@@ -1045,6 +1044,7 @@ public class ReaderActivity extends Activity {
         try {
             JSONObject c = new JSONObject();
             c.put("bg", bg);
+            c.put("dark", !t.equals("sepia") && !t.equals("light"));
             c.put("fg", fg);
             c.put("link", link);
             c.put("mode", spread ? turnMode() : Ui.mode(prefs));

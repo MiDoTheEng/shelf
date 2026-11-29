@@ -253,7 +253,10 @@ final class PdfPageView extends View {
         setBitmap(null, true);
     }
 
+    private boolean night;
+
     void setNight(boolean on) {
+        night = on;
         paper = on ? 0xFF16161A : 0xFFFFFFFF;
         fadePaint.setColorFilter(on ? PdfActivity.INVERT : null);
         paint.setColorFilter(on ? PdfActivity.INVERT : null);
@@ -384,6 +387,18 @@ final class PdfPageView extends View {
     }
 
     /** Works out where the page sits on screen for the current zoom and position. */
+    /**
+     * Two pages side by side: -1 for the left-hand page (it leans against the spine on its
+     * right), +1 for the right-hand page, 0 for a single page, centred.
+     */
+    int hug;
+
+    /** Where a page of width {@code dw} starts across a view of width {@code w}, at normal size. */
+    private float across(float w, float dw) {
+        if (dw >= w) return (w - dw) / 2f;
+        return hug < 0 ? w - dw : hug > 0 ? 0 : (w - dw) / 2f;
+    }
+
     private boolean place() {
         float w = getWidth(), h = getHeight();
         if (bitmap == null || w == 0 || h == 0) return false;
@@ -394,7 +409,7 @@ final class PdfPageView extends View {
         float maxX = Math.max(0, (dw - room) / 2f), maxY = Math.max(0, (dh - h) / 2f);
         panX = Math.max(-maxX, Math.min(maxX, panX));
         panY = Math.max(-maxY, Math.min(maxY, panY));
-        float left = (w - dw) / 2f + panX, top = (h - dh) / 2f + panY;
+        float left = across(room, dw) + panX, top = (h - dh) / 2f + panY;
         dst.set(left, top, left + dw, top + dh);
         return true;
     }
@@ -635,7 +650,8 @@ final class PdfPageView extends View {
         float w = getWidth(), h = getHeight();
         float fit = Math.min(w / b.getWidth(), h / b.getHeight());
         float dw = b.getWidth() * fit, dh = b.getHeight() * fit;
-        out.set((w - dw) / 2f, (h - dh) / 2f, (w + dw) / 2f, (h + dh) / 2f);
+        float left = across(w, dw);
+        out.set(left, (h - dh) / 2f, left + dw, (h + dh) / 2f);
     }
 
     /** Picks the page up: forward the current page curls; back, the earlier page comes in. */
@@ -713,6 +729,35 @@ final class PdfPageView extends View {
         settleAnim.start();
     }
 
+    private final Paint bindPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint edgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /**
+     * Two pages side by side: the page darkens softly into the fold of the spine, and a few
+     * thin page edges show along its outer side, like the paper of a real book.
+     */
+    private void drawBinding(Canvas canvas) {
+        if (hug == 0 || zoom > 1.02f) return;
+        float fold = dst.width() * 0.09f;
+        float spine = hug < 0 ? dst.right : dst.left;
+        float into = hug < 0 ? spine - fold : spine + fold;
+        int deep = night ? 0x66000000 : 0x40000000;
+        bindPaint.setShader(new android.graphics.LinearGradient(spine, 0, into, 0,
+                new int[]{deep, (deep & 0x00FFFFFF) | 0x14000000, 0x00000000}, new float[]{0f, 0.35f, 1f},
+                android.graphics.Shader.TileMode.CLAMP));
+        canvas.drawRect(Math.min(spine, into), dst.top, Math.max(spine, into), dst.bottom, bindPaint);
+        // The edges of the pages underneath, stepping out from the outer side.
+        float outer = hug < 0 ? dst.left : dst.right;
+        int out = hug < 0 ? -1 : 1;
+        for (int i = 1; i <= 3; i++) {
+            float x = outer + out * i * 1.6f * d;
+            float inset = i * 1.2f * d;
+            edgePaint.setColor(night ? (0x30 - i * 8) << 24 | 0xFFFFFF : ((0x58 - i * 14) << 24) | 0xE8E2D4);
+            canvas.drawRect(Math.min(x, x - out * 1.1f * d), dst.top + inset, Math.max(x, x - out * 1.1f * d),
+                    dst.bottom - inset, edgePaint);
+        }
+    }
+
     private void drawPage(Canvas canvas, Bitmap b, RectF where, Ink.Page page, Paint p) {
         p.setAlpha(255);
         canvas.drawBitmap(b, null, where, p);
@@ -778,6 +823,7 @@ final class PdfPageView extends View {
             previousInk = null;
             curling = null;
             drawPage(canvas, bitmap, dst, ink, paint);
+            drawBinding(canvas);
         } else if (turnDir == 0) {
             drawPage(canvas, bitmap, dst, ink, paint);
             fadePaint.setAlpha(Math.round(255 * (1f - t)));
