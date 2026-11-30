@@ -53,6 +53,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".PickActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".WordsActivity"
             android:exported="false" />
 

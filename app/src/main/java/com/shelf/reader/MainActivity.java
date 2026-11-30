@@ -169,6 +169,30 @@ public class MainActivity extends Activity {
         slp.topMargin = Ui.dp(this, 14);
         slp.rightMargin = Ui.dp(this, 4);
         header.addView(search, slp);
+
+        // Not sure what to read? The unread books, best rated first.
+        TextView pick = new TextView(this);
+        pick.setText("\u2726   What should I read next?");
+        pick.setTextSize(14.5f);
+        pick.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC));
+        pick.setTextColor(BookView.GOLD);
+        pick.setGravity(Gravity.CENTER);
+        pick.setPadding(Ui.dp(this, 16), Ui.dp(this, 11), Ui.dp(this, 16), Ui.dp(this, 11));
+        GradientDrawable pickBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0x26D4AF6A, 0x0FD4AF6A});
+        pickBg.setStroke(Math.max(1, Ui.dp(this, 1)), 0x80D4AF6A);
+        pickBg.setCornerRadius(Ui.dp(this, 22));
+        pick.setBackground(pickBg);
+        pick.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, PickActivity.class));
+            }
+        });
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.topMargin = Ui.dp(this, 10);
+        plp.rightMargin = Ui.dp(this, 4);
+        header.addView(pick, plp);
         list.addHeaderView(header, null, false);
         // Lets the search box keep the keyboard while the shelves below change.
         list.setItemsCanFocus(true);
