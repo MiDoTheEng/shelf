@@ -42,6 +42,9 @@ final class Book {
     long posTime, shelfTime, marksTime;
     /** The Library section (topic) the book sits in; empty when it has none. */
     String section = "";
+    /** Pages in the book (estimated for EPUB and Kindle books, see {@link PageCount}); 0 if not known yet. */
+    int pages;
+    boolean pagesApprox;
     long sectionTime;
     /** A position from another device, waiting to be offered when the book is opened. */
     int pendingChapter;
@@ -106,6 +109,8 @@ final class Book {
         o.put("posTime", posTime);
         o.put("shelfTime", shelfTime);
         o.put("section", section);
+        o.put("pages", pages);
+        o.put("pagesApprox", pagesApprox);
         o.put("sectionTime", sectionTime);
         o.put("marksTime", marksTime);
         o.put("pendingChapter", pendingChapter);
@@ -155,6 +160,8 @@ final class Book {
         b.posTime = o.optLong("posTime", 0);
         b.shelfTime = o.optLong("shelfTime", 0);
         b.section = o.optString("section", "");
+        b.pages = o.optInt("pages", 0);
+        b.pagesApprox = o.optBoolean("pagesApprox", false);
         b.sectionTime = o.optLong("sectionTime", 0);
         b.marksTime = o.optLong("marksTime", 0);
         b.pendingChapter = o.optInt("pendingChapter", 0);

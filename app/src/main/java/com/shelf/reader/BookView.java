@@ -188,6 +188,27 @@ final class BookView extends View {
         smallPaint.setColor(0xFFE8E2D4);
         canvas.drawText(tag, tmp.centerX(), tmp.bottom - 3.4f * d, smallPaint);
 
+        // How many pages: a small label in the bottom corner, "~" when estimated.
+        if (book.pages > 0) {
+            String pages = (book.pagesApprox ? "~" : "") + book.pages + " p";
+            smallPaint.setTextSize(7.5f * d);
+            smallPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            float pw = smallPaint.measureText(pages) + 8 * d;
+            float bottom = rect.bottom - (book.reading ? 8 : 4) * d;
+            tmp.set(rect.right - pw - 4 * d, bottom - 12 * d, rect.right - 4 * d, bottom);
+            paint.setShader(null);
+            paint.setColor(0xAA000000);
+            canvas.drawRoundRect(tmp, 3 * d, 3 * d, paint);
+            smallPaint.setColor(0xFFE8E2D4);
+            canvas.drawText(pages, tmp.centerX(), tmp.bottom - 3.4f * d, smallPaint);
+        } else {
+            PageCount.need(getContext(), book, new Runnable() {
+                @Override public void run() {
+                    invalidate();
+                }
+            });
+        }
+
         if (book.onlineOnly()) {
             // Not downloaded yet: faded, with a small cloud mark.
             paint.setShader(null);
