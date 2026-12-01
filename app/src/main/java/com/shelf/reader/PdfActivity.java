@@ -110,6 +110,8 @@ public class PdfActivity extends Activity {
     private LinearLayout pagesBox;
     private boolean spread;
     private int active;
+    /** Two pages: the side still waiting for a turning page to land on it (-1 when none). */
+    private int holding = -1;
     private SpreadIcon spreadButton;
     /** The first page on screen: in two-page view, the earlier of the two. */
     private volatile int pagedPage;
@@ -275,6 +277,8 @@ public class PdfActivity extends Activity {
         baseWidth = getResources().getDisplayMetrics().widthPixels / (spread ? 2 : 1);
         pagesBox = new LinearLayout(this);
         pagesBox.setOrientation(LinearLayout.HORIZONTAL);
+        // A page turning over the spine draws across onto its neighbour.
+        pagesBox.setClipChildren(false);
         for (int k = 0; k < 2; k++) {
             pages[k] = new PdfPageView(this);
             pages[k].setNight(night);
@@ -621,6 +625,23 @@ public class PdfActivity extends Activity {
                 return ink.page(Math.max(0, t));
             }
 
+            /** The page that lands on the other side of the spine when this one turns. */
+            private int other(int delta) {
+                if (!spread || target(delta) < 0) return -1;
+                return pagedPage + 2 * delta + (1 - k);
+            }
+
+            @Override public Bitmap peekOther(int delta) {
+                int t = other(delta);
+                if (t < 0 || t >= pageCount) return null;
+                return near.get(t);
+            }
+
+            @Override public Ink.Page peekOtherInk(int delta) {
+                int t = other(delta);
+                return t < 0 || t >= pageCount ? null : ink.page(t);
+            }
+
             @Override public void onTurn(int delta) {
                 int t = pagedPage + (spread ? 2 * delta : delta);
                 if (t < 0) {
@@ -727,7 +748,7 @@ public class PdfActivity extends Activity {
     /** Hands a freshly drawn page to whichever view shows it. */
     private void deliver(int pos, Bitmap result, float scale) {
         for (int k = 0; k < (spread ? 2 : 1); k++) {
-            if (pos != pagedPage + k) continue;
+            if (pos != pagedPage + k || k == holding) continue;
             PdfPageView v = pages[k];
             if (scale == 1f) {
                 if (v.isWaiting()) v.arrived(result);
@@ -755,14 +776,53 @@ public class PdfActivity extends Activity {
         // The current page stays on screen until the new one is drawn, then turns over to it
         // like paper: no black flash in between. With two pages, the right-hand page turns
         // going forward and the left-hand one going back, the other simply changes.
-        pages[0].turnTo(ready, ink.page(pagedPage), spread ? Math.min(direction, 0) : direction);
-        if (spread) {
-            if (pagedPage + 1 < pageCount) {
-                Bitmap second = near.get(pagedPage + 1);
-                pages[1].turnTo(second, ink.page(pagedPage + 1), Math.max(direction, 0));
-                if (second == null) renderPaged(pagedPage + 1, 1f);
+        if (!spread) {
+            pages[0].turnTo(ready, ink.page(pagedPage), direction);
+        } else {
+            // Like a real book: forward, the right-hand page lifts, comes over the spine with
+            // the next left-hand page printed on its back, and lands on the left. Only then
+            // does the left side change underneath it. Back is the mirror of that.
+            final boolean hasSecond = pagedPage + 1 < pageCount;
+            final Bitmap second = hasSecond ? near.get(pagedPage + 1) : null;
+            if (hasSecond && second == null) renderPaged(pagedPage + 1, 1f);
+            final int turner = direction > 0 ? 1 : direction < 0 ? 0 : -1;
+            final Bitmap[] shown = {ready, second};
+            final int first = pagedPage;
+            if (turner < 0) {
+                pages[0].turnTo(ready, ink.page(first), 0);
+                if (hasSecond) pages[1].turnTo(second, ink.page(first + 1), 0);
+                else pages[1].blank();
             } else {
-                pages[1].blank();
+                final PdfPageView turning = pages[turner], still = pages[1 - turner];
+                final int stillPage = first + (1 - turner);
+                final boolean stillExists = stillPage < pageCount;
+                holding = 1 - turner;
+                Runnable land = new Runnable() {
+                    @Override public void run() {
+                        holding = -1;
+                        if (closed || pagedPage != first) return;
+                        if (!stillExists) {
+                            still.blank();
+                            return;
+                        }
+                        // Covered by the page that just landed: swap with no animation.
+                        still.showNow(near.get(stillPage) != null ? near.get(stillPage) : shown[1 - turner],
+                                ink.page(stillPage));
+                    }
+                };
+                if (turning.handTurned()) {
+                    turning.turnTo(shown[turner], ink.page(first + turner), direction);
+                    land.run();
+                } else {
+                    turning.prepareFlip(stillExists ? shown[1 - turner] : null,
+                            stillExists ? ink.page(stillPage) : null, land);
+                    int turnPage = first + turner;
+                    if (turnPage < pageCount) turning.turnTo(shown[turner], ink.page(turnPage), direction);
+                    else {
+                        turning.blank();
+                        land.run();
+                    }
+                }
             }
         }
         // Each page keeps its own undo history while you're on it.

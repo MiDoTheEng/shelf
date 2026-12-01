@@ -483,7 +483,18 @@ public class ReaderActivity extends Activity {
                     finishTurn(sheet);
                     return;
                 }
-                sheet.run(0f, 1f);
+                if (!sheet.flips()) {
+                    sheet.run(0f, 1f);
+                    return;
+                }
+                // Two pages: let the next spread draw, so its facing page can be printed on the
+                // back of the page that turns over.
+                web.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        sheet.backFrom(snapshot());
+                        sheet.run(0f, 1f);
+                    }
+                }, 90);
             }
         });
     }
@@ -572,6 +583,14 @@ public class ReaderActivity extends Activity {
         }
 
         private void becomeReady() {
+            if (sheet.flips()) {
+                web.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        sheet.backFrom(snapshot());
+                        sheet.invalidate();
+                    }
+                }, 90);
+            }
             ready = true;
             follow(lastX, lastY);
             if (letGo) settle(letGoCommit);
@@ -664,6 +683,24 @@ public class ReaderActivity extends Activity {
     /** A picture of the page that curls over the book. */
     private final class CurlView extends View {
         android.graphics.Bitmap page, under;
+        /** Two pages: the facing page of the next spread, printed on the back of the turning one. */
+        private android.graphics.Bitmap back;
+
+        boolean flips() {
+            return half != WHOLE && halfPage != null;
+        }
+
+        /** Takes the back of the turning page from a picture of the spread it turns to. */
+        void backFrom(android.graphics.Bitmap next) {
+            if (next == null || !flips()) return;
+            try {
+                int w = next.getWidth(), h = next.getHeight(), mid = w / 2;
+                back = half == RIGHT ? android.graphics.Bitmap.createBitmap(next, 0, 0, mid, h)
+                        : android.graphics.Bitmap.createBitmap(next, mid, 0, w - mid, h);
+            } catch (Throwable t) {
+                back = null;
+            }
+        }
         private final String mode;
         private final int paper;
         float t;
@@ -693,6 +730,7 @@ public class ReaderActivity extends Activity {
                 } catch (Throwable t) {
                     halfPage = null;
                 }
+                curl.flip = halfPage != null;
                 if (half == RIGHT) still.set(0, 0, mid, h);
                 else still.set(mid, 0, w, h);
                 stillAt.set(still.left, still.top, still.right, still.bottom);
@@ -737,7 +775,9 @@ public class ReaderActivity extends Activity {
             if (half != WHOLE && halfPage != null) {
                 // Two pages: one stays as it was, the other curls over the next spread.
                 canvas.drawBitmap(page, still, stillAt, paint);
-                curl.draw(canvas, halfPage, curlRect(), paint, t, mode, paper, true);
+                // The page comes right over the spine and lands on the other side.
+                curl.flip = true;
+                curl.draw(canvas, halfPage, curlRect(), paint, t, mode, paper, true, back);
                 return;
             }
             rect.set(0, 0, getWidth(), getHeight());

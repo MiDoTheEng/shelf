@@ -34,6 +34,12 @@ final class PageCurl {
     private float cos, sin, roll, radius, span;
     /** True when the page is held near the top: the top corner leads instead of the bottom. */
     boolean topLeads;
+    /**
+     * Two pages side by side: the page turns right over the spine and lands flat on the other
+     * side, like a real book, instead of rolling away off the screen.
+     */
+    boolean flip;
+    private final float[] backVerts = new float[(MW + 1) * (MH + 1) * 2];
 
     /** Distance across the roll from the spine side, for a page point. */
     private float across(float a, float b) {
@@ -46,6 +52,15 @@ final class PageCurl {
      */
     void draw(Canvas canvas, Bitmap page, RectF r, Paint paint, float t, String direction, int paper,
               boolean shade) {
+        draw(canvas, page, r, paint, t, direction, paper, shade, null);
+    }
+
+    /**
+     * As above; {@code back}, when given, is what's printed on the other side of the page: in a
+     * two-page book, the page that will lie on the other side of the spine once it has turned.
+     */
+    void draw(Canvas canvas, Bitmap page, RectF r, Paint paint, float t, String direction, int paper,
+              boolean shade, Bitmap back) {
         setup(r, direction, t);
         float a = mode >= 2 ? r.height() : r.width();
         float b = mode >= 2 ? r.width() : r.height();
@@ -135,9 +150,33 @@ final class PageCurl {
             }
             path.close();
             float ex = cx - nx * 1.5f * radius, ey = cy - ny * 1.5f * radius;
-            backPaint.setShader(new LinearGradient(cx, cy, ex, ey,
-                    new int[]{tone(paper, 0.80f), tone(paper, 0.95f), paper}, new float[]{0f, 0.66f, 1f},
-                    Shader.TileMode.CLAMP));
+            if (back != null) {
+                // The other side of the page, mirrored across the spine as it turns over.
+                int v = 0;
+                for (int j = 0; j <= MH; j++) {
+                    for (int i = 0; i <= MW; i++) {
+                        float f = i / (float) MW;
+                        float front = mode == 1 ? (1f - f) * a : f * a;
+                        bend(a - front, b * j / MH);
+                        toScreen(out[0], out[1]);
+                        backVerts[2 * v] = out[0];
+                        backVerts[2 * v + 1] = out[1];
+                        v++;
+                    }
+                }
+                canvas.save();
+                canvas.clipPath(path);
+                canvas.drawBitmapMesh(back, MW, MH, backVerts, 0, null, 0, paint);
+                canvas.restore();
+                // Shadowed where it bends, lit where it lies flat.
+                backPaint.setShader(new LinearGradient(cx, cy, ex, ey,
+                        new int[]{0x66000000, 0x1A000000, 0x00000000}, new float[]{0f, 0.66f, 1f},
+                        Shader.TileMode.CLAMP));
+            } else {
+                backPaint.setShader(new LinearGradient(cx, cy, ex, ey,
+                        new int[]{tone(paper, 0.80f), tone(paper, 0.95f), paper}, new float[]{0f, 0.66f, 1f},
+                        Shader.TileMode.CLAMP));
+            }
             canvas.drawPath(path, backPaint);
         }
     }
@@ -151,6 +190,17 @@ final class PageCurl {
         float a = mode >= 2 ? r.height() : r.width();
         float b = mode >= 2 ? r.width() : r.height();
         span = b;
+        if (flip) {
+            // The curve flattens out as the page comes over, so it lands flat on the other side.
+            float rest = 1f - t;
+            radius = Math.max(0.5f, 0.13f * a * (float) Math.pow(rest, 0.6));
+            float tilt = 0.30f * rest;
+            cos = (float) Math.cos(tilt);
+            sin = (float) Math.sin(tilt);
+            float far = a * cos + b * sin;
+            roll = far - t * (far + PI * radius / 2f);
+            return;
+        }
         radius = 0.13f * a;
         float tilt = 0.32f - 0.12f * t;
         cos = (float) Math.cos(tilt);

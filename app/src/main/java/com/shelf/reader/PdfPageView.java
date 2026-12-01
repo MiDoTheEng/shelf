@@ -23,6 +23,9 @@ final class PdfPageView extends View {
         /** The page {@code delta} away if it's drawn and ready, else null. */
         Bitmap peek(int delta);
         Ink.Page peekInk(int delta);
+        /** Two pages side by side: the page that lands on the other side of the spine, or null. */
+        Bitmap peekOther(int delta);
+        Ink.Page peekOtherInk(int delta);
         void onTap();
         void onZoomSettled(float zoom);
         /** Asks for the text between a and b; word is true when a single word was held. */
@@ -177,6 +180,39 @@ final class PdfPageView extends View {
     private final float[] loc = new float[2];
     /** The page that curls over, with its ink drawn in. */
     private Bitmap curling;
+    /** Two pages side by side: what's on the back of the turning page (the page it lands as). */
+    private Bitmap flipBack, dragBack;
+    /** Runs once the turning page has landed on the other side of the spine. */
+    private Runnable afterTurn;
+
+    /**
+     * Before a turn in two-page view: the page printed on the back of this one, and what to do
+     * once it has come over the spine and landed (show it there for real).
+     */
+    void prepareFlip(Bitmap back, Ink.Page backInk, Runnable after) {
+        flipBack = back == null ? null : withInk(back, backInk);
+        afterTurn = after;
+    }
+
+    /** Shows a page at once, with no turn: it's already been covered by one landing on it. */
+    void showNow(Bitmap b, Ink.Page page) {
+        skipTurnAnim = true;
+        turnTo(b, page, 0);
+        skipTurnAnim = false;
+    }
+
+    /** True when the next page change was already turned by hand and needs no animation. */
+    boolean handTurned() {
+        return skipTurnAnim;
+    }
+
+    private void landed() {
+        setTranslationZ(0);
+        flipBack = null;
+        Runnable r = afterTurn;
+        afterTurn = null;
+        if (r != null) r.run();
+    }
 
     /** Shows another page. If it isn't drawn yet, the current page stays up until {@link #arrived}. */
     void turnTo(Bitmap b, Ink.Page page) {
@@ -214,10 +250,14 @@ final class PdfPageView extends View {
             fadeStart = android.os.SystemClock.uptimeMillis();
             // The page you leave curls away: forward toward the spine, back the other way.
             curling = dir != 0 ? withInk(bitmap, ink) : null;
+            // Two pages: the turning page comes over the spine, so it draws above its neighbour.
+            if (dir != 0 && hug != 0) setTranslationZ(1);
         }
         ink = page;
         live = null;
         setBitmap(b, true);
+        // Nothing to animate (or no neighbour to cover): the other page can change now.
+        if (previous == null || turnDir == 0) landed();
     }
 
     boolean isWaiting() {
@@ -665,6 +705,13 @@ final class PdfPageView extends View {
         dragUnderInk = listener.peekInk(delta);
         fit(other, dragUnderRect);
         dragCurl = withInk(bitmap, ink);
+        // Two pages: the page comes right over the spine, with the next page on its back.
+        curl.flip = hug != 0;
+        if (curl.flip) {
+            Bitmap facing = listener.peekOther(delta);
+            dragBack = facing == null ? null : withInk(facing, listener.peekOtherInk(delta));
+            setTranslationZ(1);
+        }
         dragCurlRect.set(dst);
         dragT = 0f;
         PageCurl.local(dragCurlRect, dragMode, downX, downY, loc);
@@ -716,6 +763,8 @@ final class PdfPageView extends View {
                 settleAnim = null;
                 dragTurn = 0;
                 dragCurl = null;
+                dragBack = null;
+                setTranslationZ(0);
                 dragUnder = null;
                 dragUnderInk = null;
                 if (commit && listener != null) {
@@ -811,7 +860,8 @@ final class PdfPageView extends View {
             paint.setAlpha(255);
             fadePaint.setAlpha(255);
             drawPage(canvas, dragUnder, dragUnderRect, dragUnderInk, paint);
-            curl.draw(canvas, dragCurl, dragCurlRect, fadePaint, dragT, dragMode, paper, day);
+            curl.flip = hug != 0;
+            curl.draw(canvas, dragCurl, dragCurlRect, fadePaint, dragT, dragMode, paper, day, curl.flip ? dragBack : null);
             return;
         }
         curl.topLeads = false;
@@ -819,11 +869,17 @@ final class PdfPageView extends View {
         float t = previous == null ? 1f
                 : (now - fadeStart) / (float) (turnDir == 0 ? FADE_MS : TURN_MS);
         if (t >= 1f) {
+            boolean wasTurning = previous != null && turnDir != 0;
             previous = null;
             previousInk = null;
             curling = null;
             drawPage(canvas, bitmap, dst, ink, paint);
             drawBinding(canvas);
+            if (wasTurning) post(new Runnable() {
+                @Override public void run() {
+                    landed();
+                }
+            });
         } else if (turnDir == 0) {
             drawPage(canvas, bitmap, dst, ink, paint);
             fadePaint.setAlpha(Math.round(255 * (1f - t)));
@@ -837,8 +893,9 @@ final class PdfPageView extends View {
             // The page you leave curls away with the new one underneath. Going back it curls
             // the other way, the mirror of going forward.
             drawPage(canvas, bitmap, dst, ink, paint);
+            curl.flip = hug != 0;
             curl.draw(canvas, curling, previousDst, fadePaint, e,
-                    turnDir > 0 ? mode : PageCurl.mirror(mode), paper, day);
+                    turnDir > 0 ? mode : PageCurl.mirror(mode), paper, day, curl.flip ? flipBack : null);
             postInvalidateOnAnimation();
         }
         if (sel == null) return;
