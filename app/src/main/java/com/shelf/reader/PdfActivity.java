@@ -572,6 +572,32 @@ public class PdfActivity extends Activity {
         }
     }
 
+
+    /**
+     * A keyboard: the right arrow (or Page Down) goes to the next page, the left arrow (or
+     * Page Up) to the one before. Left alone while typing in a box.
+     */
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        int code = e.getKeyCode();
+        int delta = code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT || code == android.view.KeyEvent.KEYCODE_PAGE_DOWN ? 1
+                : code == android.view.KeyEvent.KEYCODE_DPAD_LEFT || code == android.view.KeyEvent.KEYCODE_PAGE_UP ? -1 : 0;
+        if (delta != 0 && !(getCurrentFocus() instanceof android.widget.EditText)) {
+            if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) keyTurn(delta);
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    private void keyTurn(int delta) {
+        if (closed || renderer == null) return;
+        if (paged) {
+            pages[0].listener.onTurn(delta);
+        } else if (list != null) {
+            int to = Math.max(0, Math.min(pageCount - 1, currentPage() + delta));
+            list.smoothScrollToPositionFromTop(to, 0, 220);
+        }
+    }
+
     // ------------------------------------------------------------ page by page
 
     /** What a page view tells the reader. {@code k} is 0 for the first page on screen, 1 for the second. */

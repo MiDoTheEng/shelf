@@ -438,6 +438,31 @@ public class ReaderActivity extends Activity {
      * next page underneath, and the picture curls away. Going back, the earlier page curls
      * in over the one you were on.
      */
+    /**
+     * A keyboard: the right arrow (or Page Down) goes to the next page, the left arrow (or
+     * Page Up) to the one before. Left alone while typing in a box.
+     */
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        int code = e.getKeyCode();
+        int delta = code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT || code == android.view.KeyEvent.KEYCODE_PAGE_DOWN ? 1
+                : code == android.view.KeyEvent.KEYCODE_DPAD_LEFT || code == android.view.KeyEvent.KEYCODE_PAGE_UP ? -1 : 0;
+        if (delta != 0 && !(getCurrentFocus() instanceof android.widget.EditText)) {
+            if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) keyTurn(delta);
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    private void keyTurn(int delta) {
+        if (destroyed || web == null) return;
+        if (paged()) {
+            turnPage(delta, turnMode());
+        } else {
+            // Scrolling: one screen down or up.
+            web.evaluateJavascript("window.scrollBy(0," + delta + "*window.innerHeight*0.9)", null);
+        }
+    }
+
     private void turnPage(final int delta, final String mode) {
         final String go = "window.__shelf?window.__shelf.go(" + delta + ",true):false";
         final android.graphics.Bitmap old = snapshot();
