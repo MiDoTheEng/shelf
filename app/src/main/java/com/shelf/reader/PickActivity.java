@@ -43,7 +43,11 @@ import java.util.concurrent.TimeUnit;
  * of good ones, so a much-loved book isn't beaten by one only three people have rated.
  */
 public class PickActivity extends Activity {
-    private static final long KEEP = 30L * 24 * 60 * 60 * 1000;
+    private static final long DAY = 24L * 60 * 60 * 1000;
+    /** Ratings are kept a month; "none found" two weeks; half a result (one site answered) a day. */
+    private static final long KEEP = 30 * DAY, KEEP_NONE = 14 * DAY, KEEP_HALF = DAY;
+    /** Results saved before failed lookups were told apart from books with no ratings are ignored. */
+    private static final int VERSION = 2;
     /** The weighted rating starts every book at an ordinary 3.8, as if 50 readers had said so. */
     private static final double PRIOR = 3.8, PRIOR_COUNT = 50;
 
@@ -53,6 +57,8 @@ public class PickActivity extends Activity {
         double average;
         long count;
         boolean checked;
+        /** Neither rating site could be reached for this book: it will be tried again. */
+        boolean failed;
 
         Pick(Book b) {
             book = b;
@@ -69,6 +75,8 @@ public class PickActivity extends Activity {
     private TextView status;
     private ExecutorService pool;
     private int done;
+    /** Which round of lookups is current: answers from a cancelled round are ignored. */
+    private int round;
     private boolean closed;
 
     @Override protected void onCreate(Bundle state) {
@@ -89,7 +97,14 @@ public class PickActivity extends Activity {
         bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView again = Ui.barButton(this, "↻", 20, new View.OnClickListener() {
             @Override public void onClick(View v) {
+                // Look up whatever isn't known yet; a long press checks every book afresh.
+                start(false);
+            }
+        });
+        again.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override public boolean onLongClick(View v) {
                 start(true);
+                return true;
             }
         });
         again.setContentDescription("Check the ratings again");
@@ -140,6 +155,7 @@ public class PickActivity extends Activity {
 
     private void start(boolean fresh) {
         if (pool != null) pool.shutdownNow();
+        round++;
         picks.clear();
         done = 0;
         for (Book b : candidates()) picks.add(new Pick(b));
@@ -164,23 +180,50 @@ public class PickActivity extends Activity {
             status.setText(done > 0 ? "Offline: showing ratings found before" : "You're offline. Connect to look up ratings");
             return;
         }
-        pool = Executors.newFixedThreadPool(3);
+        check(toCheck, true);
+    }
+
+    /**
+     * Looks the books up, two at a time and gently, so the rating sites don't turn the app
+     * away. Books the sites couldn't answer for get one more try a little later.
+     */
+    private void check(final List<Pick> toCheck, final boolean retryLater) {
+        pool = Executors.newFixedThreadPool(2);
+        final ExecutorService mine = pool;
+        final int now = round;
+        final int[] left = {toCheck.size()};
         for (final Pick p : toCheck) {
-            pool.execute(new Runnable() {
+            mine.execute(new Runnable() {
                 @Override public void run() {
+                    if (closed) return;
                     lookUp(p);
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
-                            if (closed) return;
+                            if (closed || now != round) return;
+                            if (!p.checked) done++;
                             p.checked = true;
-                            done++;
                             sortAndShow();
+                            if (--left[0] == 0 && retryLater && pool == mine) retryFailed();
                         }
                     });
                 }
             });
         }
-        pool.shutdown();
+        mine.shutdown();
+    }
+
+    private void retryFailed() {
+        final List<Pick> again = new ArrayList<>();
+        for (Pick p : picks) if (p.failed) again.add(p);
+        if (again.isEmpty()) return;
+        status.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (closed || !Sync.connected(PickActivity.this)) return;
+                for (Pick p : again) if (!picks.contains(p)) return;
+                status.setText("Trying " + again.size() + " more\u2026");
+                check(again, false);
+            }
+        }, 20000);
     }
 
     private void sortAndShow() {
@@ -190,13 +233,19 @@ public class PickActivity extends Activity {
                 return c != 0 ? c : a.book.title.compareToIgnoreCase(b.book.title);
             }
         });
-        int rated = 0;
-        for (Pick p : picks) if (p.count > 0) rated++;
+        int rated = 0, failed = 0;
+        for (Pick p : picks) {
+            if (p.count > 0) rated++;
+            if (p.failed) failed++;
+        }
         if (done < picks.size()) {
-            status.setText("Checking ratings…  " + done + " of " + picks.size());
+            status.setText("Checking ratings\u2026  " + done + " of " + picks.size());
+        } else if (failed > 0) {
+            status.setText("All " + picks.size() + " books listed. The rating sites couldn't be reached for "
+                    + failed + " of them yet; tap \u21BB to try again.");
         } else {
             status.setText(rated == 0 ? "No ratings found for these books"
-                    : "Best rated first, from readers on Open Library and Google Books. Tap a book to start it.");
+                    : "All " + picks.size() + " books, best rated first, from readers on Open Library and Google Books. Tap one to start it.");
         }
         adapter.notifyDataSetChanged();
     }
@@ -229,19 +278,24 @@ public class PickActivity extends Activity {
             String s = store().getString(id(p.book), null);
             if (s == null) return false;
             JSONObject o = new JSONObject(s);
+            if (o.optInt("v", 1) < VERSION) return false;
             if (!o.optString("q").equals(query(p.book))) return false;
-            if (System.currentTimeMillis() - o.optLong("t", 0) > KEEP) return false;
+            long n = o.optLong("n", 0);
+            long keep = o.optBoolean("half", false) ? KEEP_HALF : n > 0 ? KEEP : KEEP_NONE;
+            if (System.currentTimeMillis() - o.optLong("t", 0) > keep) return false;
             p.average = o.optDouble("avg", 0);
-            p.count = o.optLong("n", 0);
+            p.count = n;
             return true;
         } catch (Exception e) {
             return false;
         }
     }
 
-    private void remember(Pick p) {
+    private void remember(Pick p, boolean half) {
         try {
             JSONObject o = new JSONObject();
+            o.put("v", VERSION);
+            o.put("half", half);
             o.put("q", query(p.book));
             o.put("t", System.currentTimeMillis());
             o.put("avg", p.average);
@@ -266,21 +320,30 @@ public class PickActivity extends Activity {
         if (title.isEmpty()) return;
         double sum = 0;
         long n = 0;
+        int answered = 0;
         try {
             double[] ol = openLibrary(title, author);
             sum += ol[0] * ol[1];
             n += (long) ol[1];
+            answered++;
         } catch (Exception ignored) {
         }
         try {
             double[] gb = googleBooks(title, author);
             sum += gb[0] * gb[1];
             n += (long) gb[1];
+            answered++;
         } catch (Exception ignored) {
         }
+        if (answered == 0) {
+            // Couldn't reach either site: not the same as "no ratings", so nothing is kept.
+            p.failed = true;
+            return;
+        }
+        p.failed = false;
         p.count = n;
         p.average = n > 0 ? sum / n : 0;
-        remember(p);
+        remember(p, answered < 2);
     }
 
     private static String enc(String s) throws Exception {
@@ -299,12 +362,30 @@ public class PickActivity extends Activity {
         return http;
     }
 
+    /**
+     * Fetches a page politely: a short pause before each request, and when a site says "too
+     * many requests" (or is briefly unwell) it waits, longer each time, and asks again.
+     */
     private static String get(String url) throws Exception {
         okhttp3.Request req = new okhttp3.Request.Builder().url(url)
                 .header("User-Agent", "Shelf reader (Android)").build();
-        try (okhttp3.Response r = http().newCall(req).execute()) {
-            if (!r.isSuccessful() || r.body() == null) throw new java.io.IOException("HTTP " + r.code());
-            return r.body().string();
+        long wait = 2000;
+        for (int attempt = 0; ; attempt++) {
+            Thread.sleep(300);
+            try (okhttp3.Response r = http().newCall(req).execute()) {
+                int code = r.code();
+                if (r.isSuccessful() && r.body() != null) return r.body().string();
+                boolean busy = code == 429 || code >= 500;
+                if (!busy || attempt >= 3) throw new java.io.IOException("HTTP " + code);
+                String after = r.header("Retry-After");
+                long asked = 0;
+                try {
+                    if (after != null) asked = Long.parseLong(after.trim()) * 1000;
+                } catch (NumberFormatException ignored) {
+                }
+                Thread.sleep(Math.min(30000, Math.max(wait, asked)));
+                wait *= 2;
+            }
         }
     }
 
@@ -446,6 +527,9 @@ public class PickActivity extends Activity {
             if (!p.checked) {
                 stars.setText("Checking…");
                 stars.setTextColor(0x66FFFFFF);
+            } else if (p.failed) {
+                stars.setText("Couldn't check yet \u2014 tap \u21BB");
+                stars.setTextColor(0x88D4AF6A);
             } else if (p.count <= 0) {
                 stars.setText("No ratings found");
                 stars.setTextColor(0x66FFFFFF);
