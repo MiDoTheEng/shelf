@@ -402,18 +402,52 @@ final class CoverPicker {
         Ui.toast(a, "Searching for covers…");
         new Thread(new Runnable() {
             @Override public void run() {
+                // Search the web's pictures and both book catalogues at once, with exactly what
+                // was typed, and show whatever comes back: web pictures first.
+                final List<Found> web = new ArrayList<>(), google = new ArrayList<>(), library = new ArrayList<>();
+                Thread[] all = {
+                        new Thread(new Runnable() {
+                            @Override public void run() {
+                                try {
+                                    webImages(q, web);
+                                } catch (Exception ignored) {
+                                }
+                            }
+                        }),
+                        new Thread(new Runnable() {
+                            @Override public void run() {
+                                try {
+                                    googleBooks(q, google);
+                                } catch (Exception ignored) {
+                                }
+                            }
+                        }),
+                        new Thread(new Runnable() {
+                            @Override public void run() {
+                                try {
+                                    openLibrary(q, library);
+                                } catch (Exception ignored) {
+                                }
+                            }
+                        })};
+                for (Thread t : all) t.start();
+                for (Thread t : all) {
+                    try {
+                        t.join(20000);
+                    } catch (InterruptedException ignored) {
+                    }
+                }
                 final List<Found> found = new ArrayList<>();
-                try {
-                    googleBooks(q, found);
-                } catch (Exception ignored) {
+                java.util.HashSet<String> seen = new java.util.HashSet<>();
+                for (List<Found> from : java.util.Arrays.asList(web, google, library)) {
+                    synchronized (from) {
+                        for (Found f : from) if (seen.add(f.small)) found.add(f);
+                    }
                 }
-                try {
-                    openLibrary(q, found);
-                } catch (Exception ignored) {
-                }
-                // Fetch the small pictures a few at a time.
+                // Fetch the small pictures several at a time; whatever isn't in after a few
+                // seconds is left out rather than holding up the rest.
                 final Bitmap[] small = new Bitmap[found.size()];
-                java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+                java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(8);
                 for (int i = 0; i < found.size(); i++) {
                     final int k = i;
                     pool.execute(new Runnable() {
@@ -424,7 +458,7 @@ final class CoverPicker {
                 }
                 pool.shutdown();
                 try {
-                    pool.awaitTermination(40, java.util.concurrent.TimeUnit.SECONDS);
+                    pool.awaitTermination(12, java.util.concurrent.TimeUnit.SECONDS);
                 } catch (InterruptedException ignored) {
                 }
                 final List<Bitmap> thumbs = new ArrayList<>();
@@ -440,7 +474,7 @@ final class CoverPicker {
                     @Override public void run() {
                         if (a.isDestroyed()) return;
                         if (thumbs.isEmpty()) {
-                            Ui.toast(a, Sync.connected(a) ? "No covers found. Try the book's exact name"
+                            Ui.toast(a, Sync.connected(a) ? "Nothing came back. Try other words"
                                     : "You're offline");
                             return;
                         }
@@ -487,6 +521,42 @@ final class CoverPicker {
         }
     }
 
+    /**
+     * Pictures from a web image search (Bing) for what was typed plus "book cover": the
+     * search's own small copy for the grid, and the original picture to keep.
+     */
+    private static void webImages(String q, List<Found> out) throws Exception {
+        okhttp3.Request req = new okhttp3.Request.Builder()
+                .url("https://www.bing.com/images/search?form=HDRSC2&first=1&q=" + enc(q + " book cover"))
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                        + "Chrome/124.0 Safari/537.36")
+                .header("Accept-Language", "en-US,en;q=0.8,ar;q=0.6")
+                .build();
+        String html;
+        try (okhttp3.Response r = http().newCall(req).execute()) {
+            if (!r.isSuccessful() || r.body() == null) return;
+            html = r.body().string();
+        }
+        // Each result carries its details as JSON in an attribute: m="{...}".
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\sm=\"(\\{[^\"]*\\})\"").matcher(html);
+        int count = 0;
+        while (m.find() && count < 40) {
+            String json = m.group(1).replace("&quot;", "\"").replace("&amp;", "&");
+            try {
+                org.json.JSONObject o = new org.json.JSONObject(json);
+                String full = o.optString("murl", ""), thumb = o.optString("turl", "");
+                if (thumb.isEmpty()) thumb = full;
+                if (full.isEmpty()) full = thumb;
+                if (thumb.isEmpty()) continue;
+                synchronized (out) {
+                    out.add(new Found(thumb, full));
+                }
+                count++;
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     private static void googleBooks(String q, List<Found> out) throws Exception {
         org.json.JSONObject o = new org.json.JSONObject(
                 get("https://www.googleapis.com/books/v1/volumes?maxResults=20&printType=books&q=" + enc(q)));
@@ -501,7 +571,9 @@ final class CoverPicker {
             t = t.replace("http://", "https://").replace("&edge=curl", "");
             // The same picture, asked for in a larger size.
             String big = t.replaceAll("&zoom=\\d", "") + "&fife=w800";
-            out.add(new Found(t, big));
+            synchronized (out) {
+                out.add(new Found(t, big));
+            }
         }
     }
 
@@ -514,7 +586,9 @@ final class CoverPicker {
             long id = docs.getJSONObject(i).optLong("cover_i", 0);
             if (id <= 0) continue;
             String base = "https://covers.openlibrary.org/b/id/" + id;
-            out.add(new Found(base + "-M.jpg", base + "-L.jpg"));
+            synchronized (out) {
+                out.add(new Found(base + "-M.jpg", base + "-L.jpg"));
+            }
         }
     }
 
