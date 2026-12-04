@@ -248,6 +248,12 @@ public class MainActivity extends Activity {
         super.onResume();
         closeOpening();
         rebuild();
+        // Get a few books' ratings ready for "What should I read next?", in the background.
+        if (shelves != null) shelves.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (shelves.isShown()) PickActivity.warmUp(MainActivity.this);
+            }
+        }, 8000);
         Sync.listen(synced);
         Sync.request(this);
     }

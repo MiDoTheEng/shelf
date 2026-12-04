@@ -167,7 +167,7 @@ public class PickActivity extends Activity {
         // What's already known shows at once.
         final List<Pick> toCheck = new ArrayList<>();
         for (Pick p : picks) {
-            if (!fresh && remembered(p)) {
+            if (!fresh && remembered(this, p)) {
                 p.checked = true;
                 done++;
             } else {
@@ -188,7 +188,7 @@ public class PickActivity extends Activity {
      * away. Books the sites couldn't answer for get one more try a little later.
      */
     private void check(final List<Pick> toCheck, final boolean retryLater) {
-        pool = Executors.newFixedThreadPool(2);
+        pool = Executors.newFixedThreadPool(4);
         final ExecutorService mine = pool;
         final int now = round;
         final int[] left = {toCheck.size()};
@@ -196,7 +196,7 @@ public class PickActivity extends Activity {
             mine.execute(new Runnable() {
                 @Override public void run() {
                     if (closed) return;
-                    lookUp(p);
+                    lookUp(PickActivity.this, p);
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
                             if (closed || now != round) return;
@@ -260,8 +260,8 @@ public class PickActivity extends Activity {
 
     // ------------------------------------------------------------ ratings
 
-    private SharedPreferences store() {
-        return getSharedPreferences("ratings", MODE_PRIVATE);
+    private static SharedPreferences store(Context c) {
+        return c.getSharedPreferences("ratings", MODE_PRIVATE);
     }
 
     private static String id(Book b) {
@@ -273,14 +273,15 @@ public class PickActivity extends Activity {
         return clean(b.title) + "|" + (b.author == null ? "" : b.author.trim());
     }
 
-    private boolean remembered(Pick p) {
+    private static boolean remembered(Context c, Pick p) {
         try {
-            String s = store().getString(id(p.book), null);
+            String s = store(c).getString(id(p.book), null);
             if (s == null) return false;
             JSONObject o = new JSONObject(s);
-            if (o.optInt("v", 1) < VERSION) return false;
-            if (!o.optString("q").equals(query(p.book))) return false;
             long n = o.optLong("n", 0);
+            // Older saves of "no ratings" may have been failed lookups; real ratings are fine.
+            if (o.optInt("v", 1) < VERSION && n <= 0) return false;
+            if (!o.optString("q").equals(query(p.book))) return false;
             long keep = o.optBoolean("half", false) ? KEEP_HALF : n > 0 ? KEEP : KEEP_NONE;
             if (System.currentTimeMillis() - o.optLong("t", 0) > keep) return false;
             p.average = o.optDouble("avg", 0);
@@ -291,7 +292,7 @@ public class PickActivity extends Activity {
         }
     }
 
-    private void remember(Pick p, boolean half) {
+    private static void remember(Context c, Pick p, boolean half) {
         try {
             JSONObject o = new JSONObject();
             o.put("v", VERSION);
@@ -300,7 +301,7 @@ public class PickActivity extends Activity {
             o.put("t", System.currentTimeMillis());
             o.put("avg", p.average);
             o.put("n", p.count);
-            store().edit().putString(id(p.book), o.toString()).apply();
+            store(c).edit().putString(id(p.book), o.toString()).apply();
         } catch (Exception ignored) {
         }
     }
@@ -314,26 +315,33 @@ public class PickActivity extends Activity {
         return t.replaceAll("\\s+", " ").trim();
     }
 
-    private void lookUp(Pick p) {
-        String title = clean(p.book.title);
-        String author = p.book.author == null ? "" : p.book.author.trim();
+    /** Asks both sites about a book at the same time, and combines what they say. */
+    private static void lookUp(Context c, Pick p) {
+        final String title = clean(p.book.title);
+        final String author = p.book.author == null ? "" : p.book.author.trim();
         if (title.isEmpty()) return;
         double sum = 0;
         long n = 0;
         int answered = 0;
-        try {
-            double[] ol = openLibrary(title, author);
-            sum += ol[0] * ol[1];
-            n += (long) ol[1];
-            answered++;
-        } catch (Exception ignored) {
-        }
+        java.util.concurrent.Future<double[]> ol = SITES.submit(new java.util.concurrent.Callable<double[]>() {
+            @Override public double[] call() throws Exception {
+                return openLibrary(title, author);
+            }
+        });
         try {
             double[] gb = googleBooks(title, author);
             sum += gb[0] * gb[1];
             n += (long) gb[1];
             answered++;
         } catch (Exception ignored) {
+        }
+        try {
+            double[] r = ol.get(60, TimeUnit.SECONDS);
+            sum += r[0] * r[1];
+            n += (long) r[1];
+            answered++;
+        } catch (Exception ignored) {
+            ol.cancel(true);
         }
         if (answered == 0) {
             // Couldn't reach either site: not the same as "no ratings", so nothing is kept.
@@ -343,7 +351,7 @@ public class PickActivity extends Activity {
         p.failed = false;
         p.count = n;
         p.average = n > 0 ? sum / n : 0;
-        remember(p, answered < 2);
+        remember(c, p, answered < 2);
     }
 
     private static String enc(String s) throws Exception {
@@ -366,27 +374,73 @@ public class PickActivity extends Activity {
      * Fetches a page politely: a short pause before each request, and when a site says "too
      * many requests" (or is briefly unwell) it waits, longer each time, and asks again.
      */
+    /** Requests run alongside each other, a few per site at most. */
+    private static final ExecutorService SITES = Executors.newCachedThreadPool();
+    private static final java.util.concurrent.Semaphore OPEN_LIBRARY = new java.util.concurrent.Semaphore(3);
+    private static final java.util.concurrent.Semaphore GOOGLE = new java.util.concurrent.Semaphore(4);
+    /** When a site has asked the app to slow down, every request waits until this time. */
+    private static volatile long calmUntil;
+
     private static String get(String url) throws Exception {
+        java.util.concurrent.Semaphore gate = url.contains("openlibrary.org") ? OPEN_LIBRARY : GOOGLE;
         okhttp3.Request req = new okhttp3.Request.Builder().url(url)
                 .header("User-Agent", "Shelf reader (Android)").build();
         long wait = 2000;
         for (int attempt = 0; ; attempt++) {
-            Thread.sleep(300);
+            long pause = calmUntil - System.currentTimeMillis();
+            if (pause > 0) Thread.sleep(pause);
+            gate.acquire();
+            int code;
+            String after;
             try (okhttp3.Response r = http().newCall(req).execute()) {
-                int code = r.code();
+                code = r.code();
                 if (r.isSuccessful() && r.body() != null) return r.body().string();
-                boolean busy = code == 429 || code >= 500;
-                if (!busy || attempt >= 3) throw new java.io.IOException("HTTP " + code);
-                String after = r.header("Retry-After");
-                long asked = 0;
-                try {
-                    if (after != null) asked = Long.parseLong(after.trim()) * 1000;
-                } catch (NumberFormatException ignored) {
-                }
-                Thread.sleep(Math.min(30000, Math.max(wait, asked)));
-                wait *= 2;
+                after = r.header("Retry-After");
+            } finally {
+                gate.release();
             }
+            boolean busy = code == 429 || code >= 500;
+            if (!busy || attempt >= 3) throw new java.io.IOException("HTTP " + code);
+            // Told to slow down: everyone waits a little, longer each time.
+            long asked = 0;
+            try {
+                if (after != null) asked = Long.parseLong(after.trim()) * 1000;
+            } catch (NumberFormatException ignored) {
+            }
+            long hold = Math.min(30000, Math.max(wait, asked));
+            calmUntil = Math.max(calmUntil, System.currentTimeMillis() + hold);
+            Thread.sleep(hold);
+            wait *= 2;
         }
+    }
+
+    // ------------------------------------------------------------ ahead of time
+
+    private static boolean warmed;
+
+    /**
+     * Rates a few unrated Library books quietly in the background, so the list is ready when
+     * it's opened. Once per app start, a dozen books at most, and only when online.
+     */
+    static void warmUp(final Context context) {
+        if (warmed || !Sync.connected(context)) return;
+        warmed = true;
+        final Context app = context.getApplicationContext();
+        new Thread(new Runnable() {
+            @Override public void run() {
+                HashSet<String> finished = new HashSet<>();
+                for (History.Entry e : History.load(app).values()) if (e.finished > 0) finished.add(e.key);
+                int left = 12;
+                for (Book b : Library.get(app).all()) {
+                    if (left <= 0) break;
+                    if (b.reading || finished.contains(History.keyOf(b))) continue;
+                    Pick p = new Pick(b);
+                    if (remembered(app, p)) continue;
+                    lookUp(app, p);
+                    left--;
+                }
+            }
+        }, "ratings").start();
     }
 
     /** The edition with the most ratings among the best matches: {average, count}. */
