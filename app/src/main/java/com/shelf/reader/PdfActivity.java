@@ -1396,8 +1396,12 @@ public class PdfActivity extends Activity {
     // --------------------------------------------------------------------- menu
 
     private void showMenu() {
-        String[] items = {"Page turning…", "Bookmarks", "Save a quote from this page",
-                "Quotes from this book", night ? "Day mode" : "Night mode", "Use this page as cover"};
+        final boolean onGoodreads = Goodreads.matched(this, book);
+        java.util.List<String> list = new java.util.ArrayList<>(java.util.Arrays.asList("Page turning…", "Bookmarks",
+                "Save a quote from this page", "Quotes from this book", night ? "Day mode" : "Night mode",
+                "Use this page as cover", "Update Goodreads"));
+        if (onGoodreads) list.add("Goodreads: pick another edition");
+        String[] items = list.toArray(new String[0]);
         new AlertDialog.Builder(this)
                 .setItems(items, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
@@ -1429,11 +1433,17 @@ public class PdfActivity extends Activity {
                             prefs.edit().putBoolean("pdfNight", night).apply();
                             for (PdfPageView v : pages) v.setNight(night);
                             adapter.notifyDataSetChanged();
-                        } else {
+                        } else if (which == 5) {
                             CoverPicker.usePage(PdfActivity.this, book, currentPage(), new Runnable() {
                                 @Override public void run() {
                                 }
                             });
+                        } else {
+                            // Your progress, ready to paste on Goodreads.
+                            int p = currentPage() + (spread && paged && currentPage() + 1 < pageCount ? 2 : 1);
+                            float f = pageCount > 0 ? p / (float) pageCount : book.progress;
+                            if (which == 6) Goodreads.update(PdfActivity.this, book, f, p, pageCount);
+                            else Goodreads.rematch(PdfActivity.this, book, f, p, pageCount);
                         }
                     }
                 })

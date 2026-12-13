@@ -889,7 +889,10 @@ public class ReaderActivity extends Activity {
 
     private void showMenu() {
         if (content == null) return;
-        String[] items = {"Contents", "Bookmarks", "Quotes from this book", "Page turning…"};
+        java.util.List<String> list = new java.util.ArrayList<>(java.util.Arrays.asList(
+                "Contents", "Bookmarks", "Quotes from this book", "Page turning…", "Update Goodreads"));
+        if (Goodreads.matched(this, book)) list.add("Goodreads: pick another edition");
+        String[] items = list.toArray(new String[0]);
         new AlertDialog.Builder(this)
                 .setItems(items, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
@@ -909,12 +912,17 @@ public class ReaderActivity extends Activity {
                             Intent i = new Intent(ReaderActivity.this, QuotesActivity.class);
                             i.putExtra("book", book.id);
                             startActivity(i);
-                        } else {
+                        } else if (which == 3) {
                             Ui.pickMode(ReaderActivity.this, prefs, new Runnable() {
                                 @Override public void run() {
                                     inject(-1f);
                                 }
                             });
+                        } else if (which == 4) {
+                            // Your progress, ready to paste on Goodreads.
+                            Goodreads.update(ReaderActivity.this, book, progress(), 0, 0);
+                        } else {
+                            Goodreads.rematch(ReaderActivity.this, book, progress(), 0, 0);
                         }
                     }
                 })
