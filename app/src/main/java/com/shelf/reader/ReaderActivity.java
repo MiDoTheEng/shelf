@@ -131,6 +131,15 @@ public class ReaderActivity extends Activity {
         });
         star.setTextColor(BookView.GOLD);
         star.setContentDescription("Bookmark");
+        // Reading music: play, pause or skip without leaving the book.
+        TextView musicButton = Ui.barButton(this, "\u266A", 19, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                MusicActivity.showPanel(ReaderActivity.this);
+            }
+        });
+        musicButton.setTextColor(BookView.GOLD);
+        musicButton.setContentDescription("Reading music");
+        top.addView(musicButton);
         top.addView(spreadButton);
         top.addView(star);
         top.addView(Ui.barButton(this, "Aa", 16, new View.OnClickListener() {

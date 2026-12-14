@@ -9,6 +9,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Reading music keeps playing while you read, with its controls in a notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- So the share to X opens the X app directly when it is installed. -->
     <queries>
         <package android:name="com.twitter.android" />
@@ -55,6 +60,15 @@
         <activity
             android:name=".PickActivity"
             android:exported="false" />
+
+        <activity
+            android:name=".MusicActivity"
+            android:exported="false" />
+
+        <service
+            android:name=".MusicService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <activity
             android:name=".WordsActivity"

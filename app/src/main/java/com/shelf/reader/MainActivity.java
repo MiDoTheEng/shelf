@@ -116,8 +116,9 @@ public class MainActivity extends Activity {
 
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
-        String[] tabNames = {"\u201C  Quotes", "\u0639  Words", "\u25A4  Progress"};
-        final Class<?>[] screens = {QuotesActivity.class, WordsActivity.class, ProgressActivity.class};
+        String[] tabNames = {"\u201C  Quotes", "\u0639  Words", "\u25A4  Progress", "\u266A  Music"};
+        final Class<?>[] screens = {QuotesActivity.class, WordsActivity.class, ProgressActivity.class,
+                MusicActivity.class};
         for (int i = 0; i < tabNames.length; i++) {
             final Class<?> screen = screens[i];
             TextView tab = Ui.pill(this, tabNames[i], false);
@@ -132,7 +133,11 @@ public class MainActivity extends Activity {
             tlp.topMargin = Ui.dp(this, 14);
             tabs.addView(tab, tlp);
         }
-        header.addView(tabs);
+        // On a narrow phone the tabs slide sideways rather than squeeze.
+        android.widget.HorizontalScrollView tabScroll = new android.widget.HorizontalScrollView(this);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabScroll.addView(tabs);
+        header.addView(tabScroll);
 
         // Search the Library by book name or author as you type.
         final EditText search = new EditText(this);

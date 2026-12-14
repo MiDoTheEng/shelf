@@ -310,6 +310,15 @@ public class PdfActivity extends Activity {
             }
         });
         refreshSpreadButton();
+        // Reading music: play, pause or skip without leaving the book.
+        TextView musicButton = Ui.barButton(this, "\u266A", 19, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                MusicActivity.showPanel(PdfActivity.this);
+            }
+        });
+        musicButton.setTextColor(BookView.GOLD);
+        musicButton.setContentDescription("Reading music");
+        bar.addView(musicButton);
         bar.addView(spreadButton);
         bar.addView(star);
         TextView more = Ui.barButton(this, "⋮", 22, new View.OnClickListener() {
