@@ -1,0 +1,16 @@
+name: Check music links
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          check() { r=$(curl -sL -r 0-1023 -o /tmp/x -w "%{http_code} %{content_type}" --max-time 25 "$1"); s=$(curl -sIL --max-time 25 "$1" | grep -i '^content-length' | tail -1 | tr -d '\r' | awk '{print $2}'); echo "RESULT $r ${s:-?} $1"; }
+          base="https://incompetech.com/music/royalty-free/mp3-royaltyfree"
+          for t in "Gymnopedie No 1" "Meditation Impromptu 01" "Meditation Impromptu 02" "Meditation Impromptu 03" "Healing" "Dreamer" "Clean Soul" "Floating Cities" "At Rest" "Peaceful Desolation" "Relaxing Piano Music" "Wallpaper" "Frost Waltz" "Lightless Dawn" "Ethereal Relaxation" "Dream Culture" "Lasting Hope" "Thinking Music" "Comfortable Mystery" "Bathed in the Light" "Long Note One" "Somewhere Sunny" "Easy Lemon" "Fireflies" "Calming Rain" "Night Snow" "Sovereign Quarter" "Ascending the Vale" "Reawakening"; do
+            check "$base/$(echo "$t" | sed 's/ /%20/g').mp3"
+          done
+          w="https://commons.wikimedia.org/wiki/Special:FilePath"
+          for f in "Clair_de_lune_(Claude_Debussy)_Suite_bergamasque.ogg" "Frederic_Chopin_-_Nocturne_Eb_major_Opus_9,_number_2.ogg" "Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg" "Gymnopedie_No._1..ogg" "Satie-Gymnopedie-1.ogg" "Erik_Satie_-_Gnossienne_1.ogg" "Johann_Sebastian_Bach_-_Air_on_the_G_String.ogg" "Air_(Bach).ogg" "Beethoven_Moonlight_1st_movement.ogg" "Moonlight_Sonata_1st_movement.ogg" "Chopin_-_Prelude_in_E_minor_Op._28_No._4.ogg" "Frederic_Chopin_-_Prelude_in_E_minor,_Op._28,_No._4.ogg" "Erik_Satie_-_Gnossiennes_-_1.ogg" "Bach_-_Goldberg_Variations_-_Aria.ogg" "Goldberg_Variations_BWV_988_01_Aria.ogg" "Kimiko_Ishizaka_-_Bach_-_Well-Tempered_Clavier,_Book_1_-_01_Prelude_No._1_in_C_major,_BWV_846.ogg" "Kimiko_Ishizaka_-_Goldberg_Variations_BWV_988_-_01_-_Aria.flac" "Chopin_Nocturne_Op._9_No._2.ogg" "Debussy_-_Reverie.ogg" "Erik_Satie_-_Gymnopédie_No._1.ogg"; do
+            check "$w/$f"
+          done
