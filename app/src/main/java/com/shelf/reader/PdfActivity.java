@@ -494,7 +494,108 @@ public class PdfActivity extends Activity {
         ReaderActivity.autoHide(root, topBar);
     }
 
+    // ------------------------------------------------------------ palm rejection
+
+    /** When the stylus last touched or hovered over the screen. */
+    private long lastStylus;
+    /** The stylus is hovering just above the screen: the hand is surely resting on it. */
+    private boolean stylusNear;
+    /** A touch judged to be the hand: ignored until it lifts. */
+    private boolean rejecting;
+    /** During an ignored hand touch, the stylus came down: its own touches are passed on alone. */
+    private boolean relaying;
+    private long relayDown;
+    /** How long after the stylus lifts a hand on the screen is still ignored. */
+    private static final long HAND_GRACE = 1500;
+
+    private static boolean isPen(MotionEvent e, int i) {
+        int t = e.getToolType(i);
+        return t == MotionEvent.TOOL_TYPE_STYLUS || t == MotionEvent.TOOL_TYPE_ERASER;
+    }
+
+    private static int penIndex(MotionEvent e) {
+        for (int i = 0; i < e.getPointerCount(); i++) if (isPen(e, i)) return i;
+        return -1;
+    }
+
+    /** A contact far wider than a fingertip (about 2 cm or more) is a palm, pen or no pen. */
+    private boolean palmSized(MotionEvent e) {
+        float mm = e.getTouchMajor() / (getResources().getDisplayMetrics().xdpi / 25.4f);
+        return mm >= 20f;
+    }
+
+    /** The hover of the stylus, which comes before it touches: the hand is already down by then. */
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (e.getPointerCount() > 0 && isPen(e, 0)) {
+            int a = e.getActionMasked();
+            stylusNear = a != MotionEvent.ACTION_HOVER_EXIT;
+            lastStylus = SystemClock.uptimeMillis();
+        }
+        return super.dispatchGenericMotionEvent(e);
+    }
+
+    /**
+     * Palm rejection. While writing with a stylus, the hand resting on the screen mustn't press
+     * anything: not the page, the page counter, the toolbars or the pen button. A finger touch
+     * that starts while the stylus is near the screen, or within a moment of it lifting, is
+     * ignored until it lifts, as is any touch the size of a palm. The stylus itself always gets
+     * through, even while the hand is down.
+     */
     @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+        int action = ev.getActionMasked();
+        int pen = penIndex(ev);
+        if (pen >= 0) lastStylus = SystemClock.uptimeMillis();
+        if (action == MotionEvent.ACTION_DOWN) {
+            relaying = false;
+            long since = SystemClock.uptimeMillis() - lastStylus;
+            boolean penAround = stylusNear || (lastStylus > 0 && since < HAND_GRACE);
+            rejecting = pen < 0 && (penAround || palmSized(ev));
+        }
+        // The hand was already down (and taken for a finger) when the stylus touched: drop the
+        // hand's touch and follow only the stylus from here.
+        if (!rejecting && pen >= 0 && ev.getPointerCount() > 1
+                && action == MotionEvent.ACTION_POINTER_DOWN && ev.getActionIndex() == pen) {
+            MotionEvent cancel = MotionEvent.obtain(ev);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            route(cancel);
+            cancel.recycle();
+            rejecting = true;
+            relaying = false;
+        }
+        if (!rejecting) return route(ev);
+
+        // The hand is down and ignored. If the stylus touches meanwhile, pass on just the stylus.
+        boolean end = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
+        if (pen >= 0) {
+            boolean penLifts = end || (action == MotionEvent.ACTION_POINTER_UP && ev.getActionIndex() == pen);
+            int as = !relaying ? MotionEvent.ACTION_DOWN : penLifts
+                    ? (action == MotionEvent.ACTION_CANCEL ? MotionEvent.ACTION_CANCEL : MotionEvent.ACTION_UP)
+                    : MotionEvent.ACTION_MOVE;
+            if (as == MotionEvent.ACTION_DOWN) relayDown = ev.getEventTime();
+            MotionEvent alone = penOnly(ev, pen, as, relayDown);
+            route(alone);
+            alone.recycle();
+            relaying = !penLifts;
+        } else if (relaying && end) {
+            relaying = false;
+        }
+        if (end) rejecting = false;
+        return true;
+    }
+
+    /** The same moment, with only the stylus in it. */
+    private static MotionEvent penOnly(MotionEvent e, int index, int action, long downTime) {
+        MotionEvent.PointerProperties[] props = {new MotionEvent.PointerProperties()};
+        MotionEvent.PointerCoords[] coords = {new MotionEvent.PointerCoords()};
+        e.getPointerProperties(index, props[0]);
+        e.getPointerCoords(index, coords[0]);
+        props[0].id = 0;
+        return MotionEvent.obtain(downTime, e.getEventTime(), action, 1, props, coords,
+                e.getMetaState(), e.getButtonState(), e.getXPrecision(), e.getYPrecision(),
+                e.getDeviceId(), e.getEdgeFlags(), e.getSource(), e.getFlags());
+    }
+
+    private boolean route(MotionEvent ev) {
         if (paged || scaler == null) return super.dispatchTouchEvent(ev);
         scaler.onTouchEvent(ev);
         if (pinching) {
