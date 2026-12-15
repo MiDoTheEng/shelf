@@ -1187,7 +1187,7 @@ public class PdfActivity extends Activity {
         if (drawBar.getVisibility() == View.VISIBLE) placeDrawBar();
     }
 
-    /** Undo or redo, drawn as a curved arrow like a hand sketch (no button shape around it). */
+    /** Undo or redo, drawn as a curved arrow (no button shape around it). */
     private View arrowButton(boolean towardsLeft, String name) {
         CurvedArrow a = new CurvedArrow(this, towardsLeft);
         a.setContentDescription(name);
