@@ -191,17 +191,46 @@ final class XQueue {
 
     // ------------------------------------------------------------------- posting
 
-    /** Opens X's composer with the post typed in. Returns false when nothing could open it. */
-    static boolean openX(Context c, String text) {
-        Intent app = new Intent(Intent.ACTION_SEND);
-        app.setType("text/plain");
-        app.putExtra(Intent.EXTRA_TEXT, text);
-        app.setPackage("com.twitter.android");
-        app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    /** This device posts through the X website instead of the X app (chosen in the post menu). */
+    static boolean useWeb(Context c) {
+        return prefs(c).getBoolean("web", false);
+    }
+
+    static void setUseWeb(Context c, boolean web) {
+        prefs(c).edit().putBoolean("web", web).apply();
+    }
+
+    /** True when the X app is installed and switched on. */
+    static boolean hasXApp(Context c) {
         try {
-            c.startActivity(app);
-            return true;
-        } catch (Exception ignored) {
+            return c.getPackageManager().getApplicationInfo("com.twitter.android", 0).enabled;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Opens X's composer with the post typed in. The post is copied as well, so if X opens
+     * without it (signed out, or an app that can't take it) it's one paste away. Uses the X app
+     * when it's there, unless this device was set to the website. Returns false when nothing
+     * could open X.
+     */
+    static boolean openX(Context c, String text) {
+        android.content.ClipboardManager cm =
+                (android.content.ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Post", text));
+        Ui.toast(c, "Quote copied too: if X opens empty, just paste it");
+        if (!useWeb(c) && hasXApp(c)) {
+            Intent app = new Intent(Intent.ACTION_SEND);
+            app.setType("text/plain");
+            app.putExtra(Intent.EXTRA_TEXT, text);
+            app.setPackage("com.twitter.android");
+            app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                c.startActivity(app);
+                return true;
+            } catch (Exception ignored) {
+            }
         }
         // No X app (e.g. on the tablet): the website's compose page, signed in through the browser.
         Intent web = new Intent(Intent.ACTION_VIEW,

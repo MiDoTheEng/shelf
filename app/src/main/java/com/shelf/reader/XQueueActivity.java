@@ -194,14 +194,23 @@ public class XQueueActivity extends Activity {
     }
 
     private void itemMenu(final XQueue.Item i) {
+        final boolean web = XQueue.useWeb(this);
+        // On a device where the X app won't post (like a tablet without Google services), the
+        // website can be chosen instead; the choice is kept on this device.
+        final String other = web ? "Post with the X app" : "Post with the X website";
         String[] options = i.posted == 0
-                ? new String[]{"Post to X now", "Skip to the end", "Mark as posted"}
-                : new String[]{"Post again", "Put back in the queue"};
+                ? new String[]{"Post to X now", "Skip to the end", "Mark as posted", other}
+                : new String[]{"Post again", "Put back in the queue", other};
         new AlertDialog.Builder(this)
                 .setItems(options, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
                         XQueueActivity c = XQueueActivity.this;
-                        if (which == 0) {
+                        boolean switching = which == (i.posted == 0 ? 3 : 2);
+                        if (switching) {
+                            XQueue.setUseWeb(c, !web);
+                            if (!web) Ui.toast(c, "This device will post with the X website from now on");
+                        }
+                        if (which == 0 || switching) {
                             if (XQueue.openX(c, i.post())) {
                                 XQueue.markPosted(c, i.key(), true);
                                 XQueue.cancelNote(c);
