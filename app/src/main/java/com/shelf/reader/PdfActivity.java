@@ -368,6 +368,10 @@ public class PdfActivity extends Activity {
             @Override public void run() {
                 useSelection(1);
             }
+        }, new Runnable() {
+            @Override public void run() {
+                useSelection(3);
+            }
         });
         quote.setVisibility(View.GONE);
         quoteBar = quote;
@@ -1077,6 +1081,11 @@ public class PdfActivity extends Activity {
             Translate.show(this, text, book.title);
         } else if (action == 1) {
             Quotes.share(this, Quotes.shareText(book.title, book.author, text));
+        } else if (action == 3) {
+            // Straight to X, with the book's name, even where X isn't in the share list.
+            if (!XQueue.openX(this, Quotes.shareText(book.title, book.author, text))) {
+                Ui.toast(this, "Could not open X");
+            }
         } else if (Quotes.add(this, book, text, "Page " + (page + 1))) {
             Ui.toast(this, "Quote saved");
         } else {

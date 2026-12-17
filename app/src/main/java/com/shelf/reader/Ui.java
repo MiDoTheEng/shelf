@@ -72,6 +72,12 @@ final class Ui {
     /** The small menu shown while text is selected: Quote, Translate, Highlight, Share. */
     static LinearLayout selectionMenu(Context c, final Runnable quote, final Runnable translate,
                                       final Runnable highlight, final Runnable share) {
+        return selectionMenu(c, quote, translate, highlight, share, null);
+    }
+
+    /** As above, with "X": post the selected text straight to X (null leaves it out). */
+    static LinearLayout selectionMenu(Context c, final Runnable quote, final Runnable translate,
+                                      final Runnable highlight, final Runnable share, final Runnable x) {
         LinearLayout menu = new LinearLayout(c);
         menu.setGravity(Gravity.CENTER);
         menu.setPadding(dp(c, 6), dp(c, 6), dp(c, 6), dp(c, 6));
@@ -81,8 +87,10 @@ final class Ui {
         bg.setStroke(dp(c, 1), 0x55D4AF6A);
         menu.setBackground(bg);
         menu.setElevation(dp(c, 8));
-        String[] names = {"\u201C Quote", "Translate", "Highlight", "Share"};
-        final Runnable[] actions = {quote, translate, highlight, share};
+        String[] names = x == null ? new String[]{"\u201C Quote", "Translate", "Highlight", "Share"}
+                : new String[]{"\u201C Quote", "Translate", "Highlight", "Share", "X"};
+        final Runnable[] actions = x == null ? new Runnable[]{quote, translate, highlight, share}
+                : new Runnable[]{quote, translate, highlight, share, x};
         for (int i = 0; i < names.length; i++) {
             final Runnable action = actions[i];
             TextView t = pill(c, names[i], i < 2);

@@ -195,6 +195,10 @@ public class ReaderActivity extends Activity {
             @Override public void run() {
                 grab(1);
             }
+        }, new Runnable() {
+            @Override public void run() {
+                grab(3);
+            }
         });
         quote.setVisibility(View.GONE);
         quoteBar = quote;
@@ -1029,6 +1033,11 @@ public class ReaderActivity extends Activity {
                         Translate.show(ReaderActivity.this, t, book.title);
                     } else if (share == 1) {
                         Quotes.share(ReaderActivity.this, Quotes.shareText(book.title, book.author, t));
+                    } else if (share == 3) {
+                        // Straight to X, with the book's name, even where X isn't in the share list.
+                        if (!XQueue.openX(ReaderActivity.this, Quotes.shareText(book.title, book.author, t))) {
+                            Ui.toast(ReaderActivity.this, "Could not open X");
+                        }
                     } else if (Quotes.add(ReaderActivity.this, book, t, sectionName(chapter))) {
                         Ui.toast(ReaderActivity.this, "Quote saved");
                     } else {
