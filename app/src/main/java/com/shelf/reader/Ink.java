@@ -31,30 +31,53 @@ final class Ink {
         boolean marker;
         float[] pts = new float[64];
         int n;
-        private Path path;
+        /** Still being drawn: its end follows the pen. */
+        boolean open;
+        private Path path, full;
+        private int built;
+        private boolean ended;
 
         void add(float x, float y) {
             if (n + 2 > pts.length) pts = java.util.Arrays.copyOf(pts, pts.length * 2);
             pts[n++] = x;
             pts[n++] = y;
-            path = null;
+            // A finished line that grows again is built afresh (rare); otherwise it just extends.
+            if (ended) path = null;
         }
 
-        /** A smoothed line through the points. */
+        /**
+         * A smoothed line through the points. It's built once and extended as points arrive,
+         * never rebuilt from the start, so a long line costs no more to draw than a short one.
+         */
         Path path() {
-            if (path != null) return path;
-            Path p = new Path();
-            if (n >= 2) {
-                p.moveTo(pts[0], pts[1]);
-                if (n == 2) p.lineTo(pts[0], pts[1]);
-                for (int i = 2; i + 1 < n; i += 2) {
-                    float px = pts[i - 2], py = pts[i - 1], x = pts[i], y = pts[i + 1];
-                    if (i + 2 >= n) p.lineTo(x, y);
-                    else p.quadTo(px, py, (px + x) / 2f, (py + y) / 2f);
-                }
+            if (path == null) {
+                path = new Path();
+                built = 0;
+                ended = false;
             }
-            path = p;
-            return p;
+            if (built == 0 && n >= 2) {
+                path.moveTo(pts[0], pts[1]);
+                built = 2;
+            }
+            // Curves through every point but the last, which only gets a straight end.
+            while (built + 2 < n) {
+                float px = pts[built - 2], py = pts[built - 1], x = pts[built], y = pts[built + 1];
+                path.quadTo(px, py, (px + x) / 2f, (py + y) / 2f);
+                built += 2;
+            }
+            if (n < 2) return path;
+            if (open) {
+                if (full == null) full = new Path();
+                full.set(path);
+                full.lineTo(pts[n - 2], pts[n - 1]);
+                return full;
+            }
+            if (!ended) {
+                path.lineTo(pts[n - 2], pts[n - 1]);
+                ended = true;
+                full = null;
+            }
+            return path;
         }
     }
 

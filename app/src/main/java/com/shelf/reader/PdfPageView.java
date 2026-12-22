@@ -229,6 +229,7 @@ final class PdfPageView extends View {
             waiting = false;
             if (b != null) {
                 ink = page;
+                if (live != null) live.open = false;
                 live = null;
                 setBitmap(b, true);
                 return;
@@ -254,6 +255,7 @@ final class PdfPageView extends View {
             if (dir != 0 && hug != 0) setTranslationZ(1);
         }
         ink = page;
+        if (live != null) live.open = false;
         live = null;
         setBitmap(b, true);
         // Nothing to animate (or no neighbour to cover): the other page can change now.
@@ -288,6 +290,7 @@ final class PdfPageView extends View {
         previousInk = null;
         curling = null;
         ink = null;
+        if (live != null) live.open = false;
         live = null;
         setSelection(null, false);
         setBitmap(null, true);
@@ -342,6 +345,7 @@ final class PdfPageView extends View {
 
     void setInk(Ink.Page page) {
         ink = page;
+        if (live != null) live.open = false;
         live = null;
         invalidate();
     }
@@ -519,6 +523,9 @@ final class PdfPageView extends View {
         if (action == MotionEvent.ACTION_DOWN) {
             int type = e.getToolType(0);
             stylusGesture = type == MotionEvent.TOOL_TYPE_STYLUS || type == MotionEvent.TOOL_TYPE_ERASER;
+            // While writing, take every pen movement the moment it happens rather than in
+            // batches with the screen's refresh: the line keeps up with the pen tip.
+            if (stylusGesture && Build.VERSION.SDK_INT >= 30) requestUnbufferedDispatch(e);
             scaleOnly = false;
             if (stylusGesture && !stylusSeen) {
                 markStylus();
@@ -532,9 +539,11 @@ final class PdfPageView extends View {
                 activeTool = type == MotionEvent.TOOL_TYPE_ERASER ? ERASER : tool;
                 if (listener != null) listener.onInkStart();
                 inkChanged = false;
+                if (live != null) live.open = false;
                 live = null;
                 if (activeTool != ERASER) {
                     live = new Ink.Stroke();
+                    live.open = true;
                     live.marker = activeTool == MARKER;
                     live.color = live.marker ? markerColor : penColor;
                     live.width = live.marker ? Ink.MARKER_WIDTH : Ink.PEN_WIDTH;
@@ -549,6 +558,7 @@ final class PdfPageView extends View {
             if (action == MotionEvent.ACTION_POINTER_DOWN && !stylusGesture) {
                 // A second finger means zooming, not drawing: drop the stroke and hand over.
                 if (live != null) ink.strokes.remove(live);
+                if (live != null) live.open = false;
                 live = null;
                 inkGesture = false;
                 scaleOnly = true;
@@ -570,8 +580,10 @@ final class PdfPageView extends View {
                         inkChanged = false;
                         invalidate();
                     }
+                    if (live != null) live.open = false;
                     live = null;
                     inkGesture = false;
+                    invalidate();
                     lastInkY = e.getY();
                     updateExclusion();
                     if (inkChanged && listener != null) listener.onInkChanged();
@@ -810,7 +822,90 @@ final class PdfPageView extends View {
     private void drawPage(Canvas canvas, Bitmap b, RectF where, Ink.Page page, Paint p) {
         p.setAlpha(255);
         canvas.drawBitmap(b, null, where, p);
-        drawInk(canvas, page, where);
+        if (page != null && page == ink && where == dst) drawInkFast(canvas, page, where);
+        else drawInk(canvas, page, where);
+    }
+
+    // ------------------------------------------------------------ ink, kept ready
+
+    /**
+     * The page's finished ink, already drawn: only redrawn when it changes, and a new stroke
+     * is just added to it. So writing stays quick however much is already on the page: each
+     * pen movement draws only the line being written.
+     */
+    private Bitmap inkLayer;
+    private Canvas layerCanvas;
+    private Ink.Page layerPage;
+    private final RectF layerAt = new RectF();
+    private int layerStrokes = -1, layerMarks = -1;
+    private Ink.Stroke layerLast;
+
+    private void drawInkFast(Canvas canvas, Ink.Page page, RectF where) {
+        if (page.isEmpty()) return;
+        int w = getWidth(), h = getHeight();
+        if (w <= 0 || h <= 0) {
+            drawInk(canvas, page, where);
+            return;
+        }
+        if (inkLayer == null || inkLayer.getWidth() != w || inkLayer.getHeight() != h) {
+            try {
+                inkLayer = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            } catch (OutOfMemoryError e) {
+                inkLayer = null;
+                drawInk(canvas, page, where);
+                return;
+            }
+            layerCanvas = new Canvas(inkLayer);
+            layerPage = null;
+        }
+        // The finished strokes: all but the one still being written.
+        int done = page.strokes.size();
+        while (done > 0 && page.strokes.get(done - 1).open) done--;
+        boolean same = layerPage == page && layerAt.equals(where) && layerMarks == page.marks.size();
+        boolean grew = same && layerStrokes >= 0 && done >= layerStrokes
+                && (layerStrokes == 0 || page.strokes.get(layerStrokes - 1) == layerLast);
+        if (!grew) {
+            // Something else changed (another page, zoom, undo, erase): draw it all again.
+            inkLayer.eraseColor(0);
+            layerStrokes = 0;
+            layerCanvas.save();
+            layerCanvas.translate(where.left, where.top);
+            layerCanvas.scale(where.width(), where.width());
+            for (Ink.Mark m : page.marks) {
+                markPaint.setColor((m.color & 0x00FFFFFF) | 0x66000000);
+                for (int k = 0; k + 3 < m.rects.length; k += 4) {
+                    layerCanvas.drawRect(m.rects[k], m.rects[k + 1], m.rects[k + 2], m.rects[k + 3], markPaint);
+                }
+            }
+            layerCanvas.restore();
+        }
+        if (layerStrokes < done) {
+            layerCanvas.save();
+            layerCanvas.translate(where.left, where.top);
+            layerCanvas.scale(where.width(), where.width());
+            for (int i = layerStrokes; i < done; i++) stroke(layerCanvas, page.strokes.get(i));
+            layerCanvas.restore();
+        }
+        layerPage = page;
+        layerAt.set(where);
+        layerMarks = page.marks.size();
+        layerStrokes = done;
+        layerLast = done > 0 ? page.strokes.get(done - 1) : null;
+        canvas.drawBitmap(inkLayer, 0, 0, null);
+        // The line being written, on top.
+        if (done < page.strokes.size()) {
+            canvas.save();
+            canvas.translate(where.left, where.top);
+            canvas.scale(where.width(), where.width());
+            for (int i = done; i < page.strokes.size(); i++) stroke(canvas, page.strokes.get(i));
+            canvas.restore();
+        }
+    }
+
+    private void stroke(Canvas canvas, Ink.Stroke st) {
+        inkPaint.setColor(st.marker ? (st.color & 0x00FFFFFF) | 0x66000000 : st.color);
+        inkPaint.setStrokeWidth(st.width);
+        canvas.drawPath(st.path(), inkPaint);
     }
 
     /** A copy of the page with its ink drawn on, so the ink bends with the paper. */
