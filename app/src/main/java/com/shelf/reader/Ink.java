@@ -23,6 +23,19 @@ import java.util.Map;
  * highlighted character ranges. Page measurements are in page widths (0..1 across).
  */
 final class Ink {
+    /** When the pen last moved on a page: background work waits until it has rested. */
+    private static volatile long lastPen;
+    private static final long REST = 15000;
+
+    static void penMoved() {
+        lastPen = android.os.SystemClock.uptimeMillis();
+    }
+
+    /** True while you're writing (the pen moved in the last 15 seconds). */
+    static boolean penBusy() {
+        return lastPen > 0 && android.os.SystemClock.uptimeMillis() - lastPen < REST;
+    }
+
     static final float PEN_WIDTH = 0.0035f, MARKER_WIDTH = 0.03f;
 
     static final class Stroke {

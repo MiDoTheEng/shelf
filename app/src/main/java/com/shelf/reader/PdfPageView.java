@@ -365,6 +365,7 @@ final class PdfPageView extends View {
     }
 
     private void inkTo(float x, float y) {
+        Ink.penMoved();
         float u = inkX(x), v = inkY(y);
         if (activeTool == ERASER) {
             if (erase(u, v)) invalidate();

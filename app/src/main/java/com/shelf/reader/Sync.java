@@ -240,7 +240,9 @@ final class Sync {
             }
             final SyncMerge.Data remote = parse(before);
 
-            // The merge touches the books the screens are showing, so it runs on the main thread.
+            // The merge touches the books the screens are showing, so it runs on the main thread,
+            // and so it waits while you're writing: it must never hold up the pen.
+            for (int waited = 0; Ink.penBusy() && waited < 600; waited += 2) Thread.sleep(2000);
             final CountDownLatch done = new CountDownLatch(1);
             final String[] after = new String[1];
             MAIN.post(new Runnable() {

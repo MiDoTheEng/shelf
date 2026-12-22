@@ -1798,7 +1798,13 @@ public class PdfActivity extends Activity {
 
     private final Runnable saveInk = new Runnable() {
         @Override public void run() {
-            if (ink != null && ink.dirty && !closed) ink.save();
+            if (ink == null || !ink.dirty || closed) return;
+            // Never while writing: wait until the pen has rested.
+            if (Ink.penBusy()) {
+                pagesBox.postDelayed(this, 5000);
+                return;
+            }
+            ink.save();
         }
     };
 
