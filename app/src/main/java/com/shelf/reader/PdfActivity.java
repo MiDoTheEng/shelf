@@ -525,8 +525,12 @@ public class PdfActivity extends Activity {
     /** During an ignored hand touch, the stylus came down: its own touches are passed on alone. */
     private boolean relaying;
     private long relayDown;
-    /** How long after the stylus lifts a hand on the screen is still ignored. */
-    private static final long HAND_GRACE = 1500;
+    /**
+     * How long after the stylus was last near the screen a hand touch is still ignored. The
+     * stylus keeps reporting while it hovers close, so this only covers the moment it leaves:
+     * short, so panning and zooming with a finger work almost at once after writing.
+     */
+    private static final long HAND_GRACE = 400;
 
     private static boolean isPen(MotionEvent e, int i) {
         int t = e.getToolType(i);
@@ -567,8 +571,10 @@ public class PdfActivity extends Activity {
         if (pen >= 0) lastStylus = SystemClock.uptimeMillis();
         if (action == MotionEvent.ACTION_DOWN) {
             relaying = false;
+            // Near means it reported in just now (hovering sends a steady stream), so a pen that
+            // left without saying so doesn't keep fingers locked out.
             long since = SystemClock.uptimeMillis() - lastStylus;
-            boolean penAround = stylusNear || (lastStylus > 0 && since < HAND_GRACE);
+            boolean penAround = lastStylus > 0 && since < HAND_GRACE;
             rejecting = pen < 0 && (penAround || palmSized(ev));
         }
         // The hand was already down (and taken for a finger) when the stylus touched: drop the
