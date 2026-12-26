@@ -168,12 +168,27 @@ public class PdfActivity extends Activity {
         return pagedPage + (spread ? active : 0);
     }
     private ToolButton[] toolIcons;
-    private View[] colorDots, sizeDots;
+    private View[] colorDots;
+    private android.widget.SeekBar thickBar;
+    private View thickPreview;
+    private boolean settingThick;
     private CurvedArrow barUndo, barRedo;
     private TextView handButton;
-    /** Line thickness: fine, medium, bold, for the pen and the highlighter (page widths). */
-    private static final float[] PEN_SIZES = {0.0018f, 0.0035f, 0.0065f};
-    private static final float[] MARKER_SIZES = {0.016f, 0.03f, 0.046f};
+    /**
+     * Line thickness from the slider (0–100), in page widths: from a hairline to bold for the
+     * pen, from narrow to broad for the highlighter. The slider moves evenly to the eye.
+     */
+    private static float penWidthFor(int p) {
+        return 0.0012f * (float) Math.pow(12, p / 100.0);
+    }
+
+    private static float markerWidthFor(int p) {
+        return 0.010f * (float) Math.pow(6, p / 100.0);
+    }
+
+    private int thick(boolean marker) {
+        return prefs.getInt(marker ? "markerThick" : "penThick", marker ? 61 : 43);
+    }
     private static final int[] COLORS = {0xFF1A1A1A, 0xFFE53935, 0xFF1E6FE0, 0xFF2E9E4F, 0xFFFFD54A, 0xFFFF7EB6};
 
     @Override protected void onCreate(Bundle state) {
@@ -1187,22 +1202,58 @@ public class PdfActivity extends Activity {
         }
         row.addView(divider());
 
-        sizeDots = new View[3];
-        for (int i = 0; i < 3; i++) {
-            final int size = i;
-            View dot = new SizeDot(i);
-            dot.setContentDescription(new String[]{"Fine", "Medium", "Bold"}[i]);
-            dot.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    if (pageView.tool == PdfPageView.ERASER) pageView.tool = PdfPageView.PEN;
-                    prefs.edit().putInt(pageView.tool == PdfPageView.MARKER ? "markerSize" : "penSize", size).apply();
-                    if (!drawing) startDrawing(false);
+        // Thickness: a slider, with a dot beside it showing the line it will draw.
+        thickPreview = new View(this) {
+            private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+            @Override protected void onDraw(android.graphics.Canvas c) {
+                boolean marker = pageView.tool == PdfPageView.MARKER;
+                float w = marker ? markerWidthFor(thick(true)) : penWidthFor(thick(false));
+                // As wide as the line would look on the page on screen.
+                float page = Math.max(1, pageView.getWidth());
+                float r = Math.max(1.5f * getResources().getDisplayMetrics().density,
+                        Math.min(getWidth() / 2f - 1, w * page / 2f));
+                p.setColor(pageView.tool == PdfPageView.ERASER ? 0x55DDDDDD
+                        : marker ? (pageView.markerColor & 0x00FFFFFF) | 0xAA000000 : pageView.penColor);
+                c.drawCircle(getWidth() / 2f, getHeight() / 2f, r, p);
+                p.setStyle(android.graphics.Paint.Style.STROKE);
+                p.setStrokeWidth(getResources().getDisplayMetrics().density);
+                p.setColor(0x44FFFFFF);
+                c.drawCircle(getWidth() / 2f, getHeight() / 2f, Math.min(getWidth(), getHeight()) / 2f - 1, p);
+                p.setStyle(android.graphics.Paint.Style.FILL);
+            }
+        };
+        row.addView(thickPreview, square(34, 2));
+        thickBar = new android.widget.SeekBar(this);
+        thickBar.setMax(100);
+        thickBar.setContentDescription("Line thickness");
+        android.content.res.ColorStateList gold = android.content.res.ColorStateList.valueOf(BookView.GOLD);
+        thickBar.setProgressTintList(gold);
+        thickBar.setThumbTintList(gold);
+        thickBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55FFFFFF));
+        thickBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar bar, int value, boolean fromUser) {
+                if (settingThick || !fromUser) return;
+                if (pageView.tool == PdfPageView.ERASER) return;
+                prefs.edit().putInt(pageView.tool == PdfPageView.MARKER ? "markerThick" : "penThick", value).apply();
+                refreshTools();
+                thickPreview.invalidate();
+            }
+
+            @Override public void onStartTrackingTouch(android.widget.SeekBar bar) {
+                if (pageView.tool == PdfPageView.ERASER) {
+                    pageView.tool = PdfPageView.PEN;
                     refreshDrawBar();
                 }
-            });
-            sizeDots[i] = dot;
-            row.addView(dot, square(34, 1));
-        }
+                if (!drawing) startDrawing(false);
+            }
+
+            @Override public void onStopTrackingTouch(android.widget.SeekBar bar) {
+                refreshDrawBar();
+            }
+        });
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(Ui.dp(this, 140), ViewGroup.LayoutParams.WRAP_CONTENT);
+        row.addView(thickBar, tlp);
         row.addView(divider());
 
         barRedo = new CurvedArrow(this, false);
@@ -1265,34 +1316,6 @@ public class PdfActivity extends Activity {
         return v;
     }
 
-    /** A thickness choice: a white dot as wide as the line it draws, ringed in gold when chosen. */
-    private final class SizeDot extends View {
-        private final int size;
-        boolean chosen;
-        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-
-        SizeDot(int size) {
-            super(PdfActivity.this);
-            this.size = size;
-        }
-
-        @Override protected void onDraw(android.graphics.Canvas c) {
-            float cx = getWidth() / 2f, cy = getHeight() / 2f, d = getResources().getDisplayMetrics().density;
-            if (chosen) {
-                p.setStyle(android.graphics.Paint.Style.FILL);
-                p.setColor(0x40D4AF6A);
-                c.drawCircle(cx, cy, Math.min(cx, cy) - d, p);
-                p.setStyle(android.graphics.Paint.Style.STROKE);
-                p.setStrokeWidth(1.5f * d);
-                p.setColor(BookView.GOLD);
-                c.drawCircle(cx, cy, Math.min(cx, cy) - d, p);
-            }
-            p.setStyle(android.graphics.Paint.Style.FILL);
-            p.setColor(isEnabled() ? (chosen ? 0xFFFFFFFF : 0xFFDDDDDD) : 0x55DDDDDD);
-            c.drawCircle(cx, cy, new float[]{2.5f, 4.5f, 7.5f}[size] * d, p);
-        }
-    }
-
     private void refreshDrawBar() {
         int[] tools = {PdfPageView.PEN, PdfPageView.MARKER, PdfPageView.ERASER};
         for (int i = 0; i < toolIcons.length; i++) {
@@ -1317,14 +1340,11 @@ public class PdfActivity extends Activity {
             dot.setStroke(Ui.dp(this, on ? 3 : 1), on ? 0xFFFFFFFF : 0x66FFFFFF);
             colorDots[i].setBackground(dot);
         }
-        int size = prefs.getInt(pageView.tool == PdfPageView.MARKER ? "markerSize" : "penSize", 1);
-        for (int i = 0; i < sizeDots.length; i++) {
-            SizeDot dot = (SizeDot) sizeDots[i];
-            dot.chosen = !eraser && i == size;
-            dot.setEnabled(!eraser);
-            dot.setAlpha(eraser ? 0.6f : 1f);
-            dot.invalidate();
-        }
+        settingThick = true;
+        thickBar.setProgress(thick(pageView.tool == PdfPageView.MARKER));
+        settingThick = false;
+        thickBar.setAlpha(eraser ? 0.45f : 1f);
+        thickPreview.invalidate();
         refreshTools();
         refreshUndo();
     }
@@ -1389,8 +1409,8 @@ public class PdfActivity extends Activity {
     /** Big circle shows the tool in use; the small ones the other two, ready to swap in. */
     private void refreshTools() {
         // Both pages of a spread draw with the same tool and colours.
-        float penW = PEN_SIZES[Math.max(0, Math.min(2, prefs.getInt("penSize", 1)))];
-        float markerW = MARKER_SIZES[Math.max(0, Math.min(2, prefs.getInt("markerSize", 1)))];
+        float penW = penWidthFor(thick(false));
+        float markerW = markerWidthFor(thick(true));
         for (PdfPageView v : pages) {
             if (v == null) continue;
             v.penWidth = penW;
