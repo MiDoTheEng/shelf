@@ -411,6 +411,19 @@ public class PdfActivity extends Activity {
         // The pen tools open in a small panel beside the floating pen button.
         drawBar = buildDrawBar();
         drawBar.setVisibility(View.GONE);
+        // When the status bar hides or comes back, move the bar to match.
+        drawBar.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override public android.view.WindowInsets onApplyWindowInsets(View v, android.view.WindowInsets insets) {
+                if (drawBar.getVisibility() == View.VISIBLE) {
+                    drawBar.post(new Runnable() {
+                        @Override public void run() {
+                            if (drawBar.getVisibility() == View.VISIBLE) placeDrawBar();
+                        }
+                    });
+                }
+                return insets;
+            }
+        });
         root.addView(drawBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
 
@@ -1604,8 +1617,16 @@ public class PdfActivity extends Activity {
     private void placeDrawBar() {
         View parent = (View) drawBar.getParent();
         int inset = 0;
-        if (Build.VERSION.SDK_INT >= 23 && parent != null && parent.getRootWindowInsets() != null) {
-            inset = parent.getRootWindowInsets().getSystemWindowInsetTop();
+        if (parent != null && parent.getRootWindowInsets() != null) {
+            android.view.WindowInsets wi = parent.getRootWindowInsets();
+            if (Build.VERSION.SDK_INT >= 30) {
+                // Only what's on screen right now: while drawing the status bar is hidden,
+                // so this is 0 and the bar goes right to the top.
+                inset = wi.getInsets(android.view.WindowInsets.Type.statusBars()
+                        | android.view.WindowInsets.Type.displayCutout()).top;
+            } else if (Build.VERSION.SDK_INT >= 23) {
+                inset = wi.getSystemWindowInsetTop();
+            }
         }
         // The page area may already start below the status bar; only make up the part that
         // still lies under it, so the bar sits right at the top of the screen.
@@ -1619,7 +1640,8 @@ public class PdfActivity extends Activity {
         int below = topBar != null && topBar.getVisibility() == View.VISIBLE
                 ? Math.max(under, topBar.getHeight()) : under;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) drawBar.getLayoutParams();
-        lp.topMargin = below + Ui.dp(this, 4);
+        int top = below + Ui.dp(this, 4);
+        lp.topMargin = top;
         int side = Ui.dp(this, 8);
         lp.leftMargin = side;
         lp.rightMargin = side;
