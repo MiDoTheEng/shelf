@@ -135,6 +135,11 @@ public class PdfActivity extends Activity {
     // Drawing and highlighting.
     private Ink ink;
     private View drawBar;
+    /** The bar's parts: the tools row, the thickness group, and the second row it moves to. */
+    private LinearLayout barRow, barRow2, thickGroup;
+    private View thickDivider;
+    private int[][] barBase;
+    private int barFitWidth = -1;
     private View penButton;
     /** The big tool circle, and the two small ones under it holding the other tools. */
     private ToolButton bigTool;
@@ -1223,7 +1228,10 @@ public class PdfActivity extends Activity {
                 p.setStyle(android.graphics.Paint.Style.FILL);
             }
         };
-        row.addView(thickPreview, square(34, 2));
+        thickGroup = new LinearLayout(this);
+        thickGroup.setOrientation(LinearLayout.HORIZONTAL);
+        thickGroup.setGravity(Gravity.CENTER_VERTICAL);
+        thickGroup.addView(thickPreview, square(34, 2));
         thickBar = new android.widget.SeekBar(this);
         thickBar.setMax(100);
         thickBar.setContentDescription("Line thickness");
@@ -1254,8 +1262,10 @@ public class PdfActivity extends Activity {
         });
         // The slider takes all the room left over, so the bar fills the screen's width.
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(Ui.dp(this, 140), ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        row.addView(thickBar, tlp);
-        row.addView(divider());
+        thickGroup.addView(thickBar, tlp);
+        row.addView(thickGroup, new LinearLayout.LayoutParams(Ui.dp(this, 178), ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        thickDivider = divider();
+        row.addView(thickDivider);
 
         barRedo = new CurvedArrow(this, false);
         barUndo = new CurvedArrow(this, true);
@@ -1289,10 +1299,23 @@ public class PdfActivity extends Activity {
         });
         row.addView(handButton, square(40, 2));
 
-        android.widget.HorizontalScrollView slide = new android.widget.HorizontalScrollView(this);
-        slide.setHorizontalScrollBarEnabled(false);
-        slide.setFillViewport(true);
-        slide.addView(row, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // No sideways scrolling: everything fits. On a narrow screen the thickness slider moves to
+        // a second line and the buttons shrink just enough to fit across (see fitDrawBar).
+        barRow = row;
+        barBase = new int[row.getChildCount()][];
+        for (int i = 0; i < row.getChildCount(); i++) {
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) row.getChildAt(i).getLayoutParams();
+            barBase[i] = new int[] {lp.width, lp.height, lp.leftMargin, lp.rightMargin};
+        }
+        barRow2 = new LinearLayout(this);
+        barRow2.setOrientation(LinearLayout.HORIZONTAL);
+        barRow2.setGravity(Gravity.CENTER_VERTICAL);
+        barRow2.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), Ui.dp(this, 6));
+        barRow2.setVisibility(View.GONE);
+        LinearLayout slide = new LinearLayout(this);
+        slide.setOrientation(LinearLayout.VERTICAL);
+        slide.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        slide.addView(barRow2, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xF2101014);
         bg.setCornerRadius(Ui.dp(this, 30));
@@ -1533,6 +1556,60 @@ public class PdfActivity extends Activity {
 
     /** Puts the pen tools right beside the pen button. */
     /** The drawing bar sits at the top, just under the reader's own bar when that shows. */
+    /**
+     * Makes everything in the bar fit across the given width with no scrolling: one line when
+     * there's room, otherwise the thickness slider gets its own line underneath and the
+     * buttons shrink just as much as needed.
+     */
+    private void fitDrawBar(int width) {
+        if (width <= 0 || width == barFitWidth || barRow == null) return;
+        barFitWidth = width;
+        int slot = thickSlot();
+        int pad = barRow.getPaddingLeft() + barRow.getPaddingRight();
+        int all = pad, rest = pad;
+        for (int i = 0; i < barBase.length; i++) {
+            int w = barBase[i][0] + barBase[i][2] + barBase[i][3];
+            all += w;
+            if (i != slot && i != slot + 1) rest += w;   // not the slider or the divider after it
+        }
+        boolean oneLine = all <= width;
+        // Put the thickness group where it belongs for this width.
+        ViewGroup now = (ViewGroup) thickGroup.getParent();
+        if (oneLine && now != barRow) {
+            now.removeView(thickGroup);
+            barRow.addView(thickGroup, thickSlot(), new LinearLayout.LayoutParams(Ui.dp(this, 178), ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        } else if (!oneLine && now != barRow2) {
+            now.removeView(thickGroup);
+            barRow2.addView(thickGroup, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        barRow2.setVisibility(oneLine ? View.GONE : View.VISIBLE);
+        thickDivider.setVisibility(oneLine ? View.VISIBLE : View.GONE);
+        float k = oneLine ? 1f : Math.min(1f, (width - pad) / (float) Math.max(1, rest - pad));
+        // Scale every button, dot and gap in the first line by k.
+        for (int i = 0, c = 0; i < barBase.length; i++) {
+            if (i == slot) {
+                if (oneLine) c++;
+                continue;
+            }
+            View v = barRow.getChildAt(c++);
+            if (v == null) break;
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
+            int[] b = barBase[i];
+            lp.width = b[0] > 0 ? Math.round(b[0] * k) : b[0];
+            lp.height = b[1] > 0 && v != thickDivider && b[1] == b[0] ? Math.round(b[1] * k) : b[1];
+            lp.leftMargin = Math.round(b[2] * k);
+            lp.rightMargin = Math.round(b[3] * k);
+            v.setLayoutParams(lp);
+        }
+        handButton.setTextSize(19 * k);
+        barRow.requestLayout();
+    }
+
+    /** Where the thickness group sits in the one-line bar. */
+    private int thickSlot() {
+        return 3 + 1 + COLORS.length + 1;
+    }
+
     private void placeDrawBar() {
         View parent = (View) drawBar.getParent();
         int inset = 0;
@@ -1545,6 +1622,7 @@ public class PdfActivity extends Activity {
         int side = Ui.dp(this, 8);
         lp.leftMargin = side;
         lp.rightMargin = side;
+        if (parent != null) fitDrawBar(parent.getWidth() - 2 * side);
         drawBar.setLayoutParams(lp);
         drawBar.setVisibility(View.VISIBLE);
         drawBar.bringToFront();
