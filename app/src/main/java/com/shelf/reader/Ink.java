@@ -228,6 +228,74 @@ final class Ink {
     /** Saves, and marks the book's highlights and drawings as changed so they reach the other devices. */
     void save() {
         write();
+        markSaved();
+    }
+
+    /** A copy of the drawings at one moment, safe to write out on another thread. */
+    private static final java.util.concurrent.atomic.AtomicLong SEQ = new java.util.concurrent.atomic.AtomicLong();
+    /** The newest copy written for each file: an older one finishing late never replaces it. */
+    private static final HashMap<String, Long> written = new HashMap<>();
+
+    private static final class Snapshot {
+        final long seq = SEQ.incrementAndGet();
+        final java.util.TreeMap<Integer, Page> pages = new java.util.TreeMap<>();
+        final java.util.TreeMap<Integer, ArrayList<int[]>> texts = new java.util.TreeMap<>();
+    }
+
+    private Snapshot snapshot() {
+        Snapshot snap = new Snapshot();
+        for (Map.Entry<Integer, Page> e : pages.entrySet()) {
+            Page page = e.getValue();
+            if (page.isEmpty()) continue;
+            Page copy = new Page();
+            for (Stroke st : page.strokes) {
+                Stroke c = new Stroke();
+                c.color = st.color;
+                c.width = st.width;
+                c.marker = st.marker;
+                c.pts = java.util.Arrays.copyOf(st.pts, Math.max(2, st.n));
+                c.n = st.n;
+                copy.strokes.add(c);
+            }
+            copy.marks.addAll(page.marks);
+            snap.pages.put(e.getKey(), copy);
+        }
+        for (Map.Entry<Integer, ArrayList<int[]>> e : texts.entrySet()) {
+            if (!e.getValue().isEmpty()) snap.texts.put(e.getKey(), new ArrayList<>(e.getValue()));
+        }
+        return snap;
+    }
+
+    private void write() {
+        dirty = false;
+        writeOut(snapshot(), file);
+    }
+
+    private static final java.util.concurrent.ExecutorService WRITER =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /**
+     * Saves without making the screen wait: a copy of the drawings is taken at once and written
+     * out in the background, then marked for syncing. The screen carries on straight away.
+     */
+    void saveSoon() {
+        dirty = false;
+        final Snapshot snap = snapshot();
+        final File target = file;
+        WRITER.execute(new Runnable() {
+            @Override public void run() {
+                writeOut(snap, target);
+                MAIN.post(new Runnable() {
+                    @Override public void run() {
+                        markSaved();
+                    }
+                });
+            }
+        });
+    }
+
+    private void markSaved() {
         if (context == null) return;
         Library lib = Library.get(context);
         Book b = lib.find(bookId);
@@ -242,13 +310,11 @@ final class Ink {
         Sync.request(context);
     }
 
-    private void write() {
-        dirty = false;
+    private static void writeOut(Snapshot snap, File file) {
         try {
             JSONObject pagesJson = new JSONObject();
-            for (Map.Entry<Integer, Page> e : pages.entrySet()) {
+            for (Map.Entry<Integer, Page> e : snap.pages.entrySet()) {
                 Page page = e.getValue();
-                if (page.isEmpty()) continue;
                 JSONArray strokes = new JSONArray();
                 for (Stroke s : page.strokes) {
                     JSONArray pts = new JSONArray();
@@ -275,8 +341,7 @@ final class Ink {
                 pagesJson.put(String.valueOf(e.getKey()), pj);
             }
             JSONObject textsJson = new JSONObject();
-            for (Map.Entry<Integer, ArrayList<int[]>> e : texts.entrySet()) {
-                if (e.getValue().isEmpty()) continue;
+            for (Map.Entry<Integer, ArrayList<int[]>> e : snap.texts.entrySet()) {
                 JSONArray arr = new JSONArray();
                 for (int[] range : e.getValue()) {
                     arr.put(range[0]);
@@ -284,23 +349,28 @@ final class Ink {
                 }
                 textsJson.put(String.valueOf(e.getKey()), arr);
             }
-            if (pagesJson.length() == 0 && textsJson.length() == 0) {
-                file.delete();
-                return;
-            }
-            JSONObject o = new JSONObject();
-            o.put("pages", pagesJson);
-            o.put("texts", textsJson);
-            File tmp = new File(file.getPath() + ".tmp");
-            FileOutputStream out = new FileOutputStream(tmp);
-            try {
-                out.write(o.toString().getBytes(StandardCharsets.UTF_8));
-            } finally {
-                out.close();
-            }
-            if (!tmp.renameTo(file)) {
-                file.delete();
-                tmp.renameTo(file);
+            synchronized (Ink.class) {
+                Long newest = written.get(file.getPath());
+                if (newest != null && newest > snap.seq) return;
+                written.put(file.getPath(), snap.seq);
+                if (pagesJson.length() == 0 && textsJson.length() == 0) {
+                    file.delete();
+                    return;
+                }
+                JSONObject o = new JSONObject();
+                o.put("pages", pagesJson);
+                o.put("texts", textsJson);
+                File tmp = new File(file.getPath() + ".tmp");
+                FileOutputStream out = new FileOutputStream(tmp);
+                try {
+                    out.write(o.toString().getBytes(StandardCharsets.UTF_8));
+                } finally {
+                    out.close();
+                }
+                if (!tmp.renameTo(file)) {
+                    file.delete();
+                    tmp.renameTo(file);
+                }
             }
         } catch (Exception ignored) {
         }

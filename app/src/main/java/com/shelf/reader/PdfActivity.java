@@ -923,7 +923,7 @@ public class PdfActivity extends Activity {
         Iterator<Integer> it = near.keySet().iterator();
         while (it.hasNext()) if (Math.abs(it.next() - pagedPage) > window()) it.remove();
         Bitmap ready = near.get(pagedPage);
-        if (ink.dirty) ink.save();
+        if (ink.dirty) ink.saveSoon();
         // The current page stays on screen until the new one is drawn, then turns over to it
         // like paper: no black flash in between. With two pages, the right-hand page turns
         // going forward and the left-hand one going back, the other simply changes.
@@ -1221,10 +1221,12 @@ public class PdfActivity extends Activity {
         handButton.setText("\u270B");
         handButton.setTextSize(19);
         handButton.setGravity(Gravity.CENTER);
-        handButton.setContentDescription("Read: a finger turns pages");
+        handButton.setContentDescription("Switch between reading and drawing");
         handButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
+                // A toggle: reading (a finger turns pages) or drawing with the last tool used.
                 if (drawing) stopDrawing();
+                else startDrawing(false);
             }
         });
         row.addView(handButton, square(40, 2));
@@ -1459,7 +1461,7 @@ public class PdfActivity extends Activity {
             v.setDrawing(false);
             v.updateExclusion();
         }
-        if (ink.dirty) ink.save();
+        if (ink.dirty) ink.saveSoon();
         refreshTools();
         if (drawBar.getVisibility() == View.VISIBLE) refreshDrawBar();
     }
@@ -1565,7 +1567,7 @@ public class PdfActivity extends Activity {
         ink.page(curPage()).marks.add(m);
         ink.dirty = true;
         refreshUndo();
-        ink.save();
+        ink.saveSoon();
         clearSelection();
         pageView.invalidate();
     }
@@ -1967,7 +1969,7 @@ public class PdfActivity extends Activity {
                 pagesBox.postDelayed(this, 5000);
                 return;
             }
-            ink.save();
+            ink.saveSoon();
         }
     };
 
