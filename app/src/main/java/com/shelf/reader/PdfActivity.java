@@ -1261,7 +1261,7 @@ public class PdfActivity extends Activity {
             }
         });
         // The slider takes all the room left over, so the bar fills the screen's width.
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(Ui.dp(this, 140), ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         thickGroup.addView(thickBar, tlp);
         row.addView(thickGroup, new LinearLayout.LayoutParams(Ui.dp(this, 178), ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         thickDivider = divider();
@@ -1564,39 +1564,30 @@ public class PdfActivity extends Activity {
     private void fitDrawBar(int width) {
         if (width <= 0 || width == barFitWidth || barRow == null) return;
         barFitWidth = width;
+        // Always one line. The slider takes whatever room is left, down to a short minimum;
+        // only if even that doesn't fit do the buttons shrink a little too.
         int slot = thickSlot();
         int pad = barRow.getPaddingLeft() + barRow.getPaddingRight();
-        int all = pad, rest = pad;
+        int minThick = Ui.dp(this, 34 + 4 + 56);
+        int rest = 0;
         for (int i = 0; i < barBase.length; i++) {
-            int w = barBase[i][0] + barBase[i][2] + barBase[i][3];
-            all += w;
-            if (i != slot && i != slot + 1) rest += w;   // not the slider or the divider after it
+            if (i != slot) rest += barBase[i][0] + barBase[i][2] + barBase[i][3];
         }
-        boolean oneLine = all <= width;
-        // Put the thickness group where it belongs for this width.
-        ViewGroup now = (ViewGroup) thickGroup.getParent();
-        if (oneLine && now != barRow) {
-            now.removeView(thickGroup);
-            barRow.addView(thickGroup, thickSlot(), new LinearLayout.LayoutParams(Ui.dp(this, 178), ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        } else if (!oneLine && now != barRow2) {
-            now.removeView(thickGroup);
-            barRow2.addView(thickGroup, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        }
-        barRow2.setVisibility(oneLine ? View.GONE : View.VISIBLE);
-        thickDivider.setVisibility(oneLine ? View.VISIBLE : View.GONE);
-        float k = oneLine ? 1f : Math.min(1f, (width - pad) / (float) Math.max(1, rest - pad));
-        // Scale every button, dot and gap in the first line by k.
-        for (int i = 0, c = 0; i < barBase.length; i++) {
-            if (i == slot) {
-                if (oneLine) c++;
-                continue;
-            }
-            View v = barRow.getChildAt(c++);
+        float k = Math.min(1f, (width - pad - minThick) / (float) Math.max(1, rest));
+        k = Math.max(0.6f, k);
+        for (int i = 0; i < barBase.length; i++) {
+            View v = barRow.getChildAt(i);
             if (v == null) break;
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
+            if (i == slot) {
+                lp.width = minThick;
+                lp.weight = 1f;
+                v.setLayoutParams(lp);
+                continue;
+            }
             int[] b = barBase[i];
             lp.width = b[0] > 0 ? Math.round(b[0] * k) : b[0];
-            lp.height = b[1] > 0 && v != thickDivider && b[1] == b[0] ? Math.round(b[1] * k) : b[1];
+            lp.height = b[1] > 0 && b[1] == b[0] ? Math.round(b[1] * k) : b[1];
             lp.leftMargin = Math.round(b[2] * k);
             lp.rightMargin = Math.round(b[3] * k);
             v.setLayoutParams(lp);
