@@ -1607,9 +1607,19 @@ public class PdfActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 23 && parent != null && parent.getRootWindowInsets() != null) {
             inset = parent.getRootWindowInsets().getSystemWindowInsetTop();
         }
-        int below = topBar != null && topBar.getVisibility() == View.VISIBLE ? topBar.getHeight() : inset;
+        // The page area may already start below the status bar; only make up the part that
+        // still lies under it, so the bar sits right at the top of the screen.
+        int parentTop = 0;
+        if (parent != null) {
+            int[] at = new int[2];
+            parent.getLocationOnScreen(at);
+            parentTop = at[1] + parent.getPaddingTop();
+        }
+        int under = Math.max(0, inset - parentTop);
+        int below = topBar != null && topBar.getVisibility() == View.VISIBLE
+                ? Math.max(under, topBar.getHeight() - parentTop) : under;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) drawBar.getLayoutParams();
-        lp.topMargin = below + Ui.dp(this, 8);
+        lp.topMargin = below + Ui.dp(this, 4);
         int side = Ui.dp(this, 8);
         lp.leftMargin = side;
         lp.rightMargin = side;
