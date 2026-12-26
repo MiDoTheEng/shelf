@@ -1617,7 +1617,7 @@ public class PdfActivity extends Activity {
         }
         int under = Math.max(0, inset - parentTop);
         int below = topBar != null && topBar.getVisibility() == View.VISIBLE
-                ? Math.max(under, topBar.getHeight() - parentTop) : under;
+                ? Math.max(under, topBar.getHeight()) : under;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) drawBar.getLayoutParams();
         lp.topMargin = below + Ui.dp(this, 4);
         int side = Ui.dp(this, 8);
