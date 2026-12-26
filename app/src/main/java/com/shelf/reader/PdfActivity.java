@@ -1296,16 +1296,10 @@ public class PdfActivity extends Activity {
     private void refreshDrawBar() {
         int[] tools = {PdfPageView.PEN, PdfPageView.MARKER, PdfPageView.ERASER};
         for (int i = 0; i < toolIcons.length; i++) {
+            // The tool in use turns red with a white icon; the others stay white.
+            toolIcons[i].chosen = drawing && pageView.tool == tools[i];
+            toolIcons[i].setBackground(null);
             toolIcons[i].set(tools[i], colorOf(tools[i]), false);
-            if (drawing && pageView.tool == tools[i]) {
-                GradientDrawable ring = new GradientDrawable();
-                ring.setShape(GradientDrawable.OVAL);
-                ring.setColor(0x40D4AF6A);
-                ring.setStroke(Ui.dp(this, 2), BookView.GOLD);
-                toolIcons[i].setBackground(ring);
-            } else {
-                toolIcons[i].setBackground(null);
-            }
         }
         GradientDrawable hand = new GradientDrawable();
         hand.setShape(GradientDrawable.OVAL);

@@ -20,6 +20,8 @@ final class ToolButton extends View {
     boolean active;
     /** While the tools menu is open the big circle shows ✕ (tap to close), as before. */
     boolean close;
+    /** The tool in use in the drawing bar: drawn red with a white icon, like the big button. */
+    boolean chosen;
 
     private final float d;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -51,15 +53,16 @@ final class ToolButton extends View {
             paint.setColor(0x66FFFFFF);
             canvas.drawCircle(cx, cy, rad + 3.5f * d, paint);
         }
-        paint.setColor(big ? 0xFFE53935 : 0xFFFFFFFF);
+        boolean red = big || chosen;
+        paint.setColor(red ? 0xFFE53935 : 0xFFFFFFFF);
         canvas.drawCircle(cx, cy, rad, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth((big ? (active ? 3f : 2f) : 2.5f) * d);
-        paint.setColor(big ? (active ? 0xFFFFFFFF : 0x88FFFFFF) : 0xFFE53935);
+        paint.setColor(big ? (active ? 0xFFFFFFFF : 0x88FFFFFF) : chosen ? 0xFFFFFFFF : 0xFFE53935);
         canvas.drawCircle(cx, cy, rad, paint);
 
         // Outlines: white on the red circle, near-black on the white ones.
-        int edge = big ? 0xFFFFFFFF : 0xFF26262B;
+        int edge = red ? 0xFFFFFFFF : 0xFF26262B;
         if (big && close) {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
@@ -73,7 +76,7 @@ final class ToolButton extends View {
 
         // The icon, in full colour, drawn on a slant like a tool held in the hand.
         float s = rad * 1.45f;
-        float line = (big ? 1.6f : 1.4f) * d;
+        float line = (red ? 1.6f : 1.4f) * d;
         canvas.save();
         canvas.translate(cx, cy);
         if (tool == PdfPageView.MARKER) {
@@ -86,7 +89,7 @@ final class ToolButton extends View {
         canvas.rotate(-45);
         if (tool == PdfPageView.PEN) {
             // Pencil: body, wooden cone, and a point in the pen's colour.
-            shape(canvas, rectPath(-0.40f * s, -0.085f * s, 0.14f * s, 0.085f * s), big ? 0xFFFFFFFF : 0xFF3A3A44, edge, line);
+            shape(canvas, rectPath(-0.40f * s, -0.085f * s, 0.14f * s, 0.085f * s), red ? 0xFFFFFFFF : 0xFF3A3A44, edge, line);
             shape(canvas, rectPath(-0.46f * s, -0.085f * s, -0.38f * s, 0.085f * s), 0xFFF48FB1, edge, line);
             path.reset();
             path.moveTo(0.14f * s, -0.085f * s);
