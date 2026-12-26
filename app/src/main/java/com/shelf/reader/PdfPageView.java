@@ -62,6 +62,8 @@ final class PdfPageView extends View {
     // are for turning pages, zooming and selecting, and the stylus is for drawing.
     int tool = PEN;
     int penColor = 0xFFE53935, markerColor = 0xFFFFD54A;
+    /** Line thickness, in page widths, chosen in the drawing bar. */
+    float penWidth = Ink.PEN_WIDTH, markerWidth = Ink.MARKER_WIDTH;
     boolean fingerDraws;
 
     /** Opens or closes drawing; the page steps in from the edges while it is open. */
@@ -547,7 +549,7 @@ final class PdfPageView extends View {
                     live.open = true;
                     live.marker = activeTool == MARKER;
                     live.color = live.marker ? markerColor : penColor;
-                    live.width = live.marker ? Ink.MARKER_WIDTH : Ink.PEN_WIDTH;
+                    live.width = live.marker ? markerWidth : penWidth;
                     ink.strokes.add(live);
                     inkChanged = true;
                 }
