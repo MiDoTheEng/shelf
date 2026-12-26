@@ -10,8 +10,8 @@ android {
         applicationId 'com.shelf.reader'
         minSdk 26
         targetSdk 34
-        versionCode 62
-        versionName '7.1'
+        versionCode 63
+        versionName '7.2'
     }
 
     // A fixed key kept in the project, so every new build installs over the previous

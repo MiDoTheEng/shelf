@@ -170,6 +170,7 @@ public class PdfActivity extends Activity {
     private ToolButton[] toolIcons;
     private View[] colorDots, sizeDots;
     private CurvedArrow barUndo, barRedo;
+    private TextView handButton;
     /** Line thickness: fine, medium, bold, for the pen and the highlighter (page widths). */
     private static final float[] PEN_SIZES = {0.0018f, 0.0035f, 0.0065f};
     private static final float[] MARKER_SIZES = {0.016f, 0.03f, 0.046f};
@@ -289,6 +290,11 @@ public class PdfActivity extends Activity {
             pages[k].listener = listenerFor(k);
         }
         pageView = pages[0];
+        // The colours chosen last time.
+        for (PdfPageView v : pages) {
+            v.penColor = prefs.getInt("penColor", 0xFFE53935);
+            v.markerColor = prefs.getInt("markerColor", 0xFFFFD54A);
+        }
         root.addView(pagesBox, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -463,6 +469,12 @@ public class PdfActivity extends Activity {
         }
         int size = Ui.dp(this, 56);
         root.addView(pen, new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.LEFT));
+        // Drawing lives in the bar along the top now: the floating pen, its small circles and
+        // the floating undo/redo stay out of sight.
+        pen.setVisibility(View.GONE);
+        undoButton.setVisibility(View.GONE);
+        redoButton.setVisibility(View.GONE);
+        for (View t : smallTools) t.setVisibility(View.GONE);
         root.post(new Runnable() {
             @Override public void run() {
                 placePen();
@@ -693,6 +705,19 @@ public class PdfActivity extends Activity {
         layoutPages();
         sideways.setVisibility(paged ? View.GONE : View.VISIBLE);
         pagesBox.setVisibility(paged ? View.VISIBLE : View.GONE);
+        // The drawing bar is always there page by page (drawing doesn't work while scrolling).
+        if (drawBar != null) {
+            if (paged) {
+                refreshDrawBar();
+                drawBar.post(new Runnable() {
+                    @Override public void run() {
+                        placeDrawBar();
+                    }
+                });
+            } else {
+                drawBar.setVisibility(View.GONE);
+            }
+        }
         if (paged) {
             showPage(page, 0);
         } else {
@@ -1128,6 +1153,7 @@ public class PdfActivity extends Activity {
             t.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     pageView.tool = tool;
+                    if (!drawing) startDrawing(false);
                     refreshDrawBar();
                 }
             });
@@ -1145,6 +1171,8 @@ public class PdfActivity extends Activity {
                     if (pageView.tool == PdfPageView.ERASER) pageView.tool = PdfPageView.PEN;
                     if (pageView.tool == PdfPageView.MARKER) pageView.markerColor = color;
                     else pageView.penColor = color;
+                    prefs.edit().putInt("penColor", pageView.penColor).putInt("markerColor", pageView.markerColor).apply();
+                    if (!drawing) startDrawing(false);
                     refreshDrawBar();
                 }
             });
@@ -1162,6 +1190,7 @@ public class PdfActivity extends Activity {
                 @Override public void onClick(View v) {
                     if (pageView.tool == PdfPageView.ERASER) pageView.tool = PdfPageView.PEN;
                     prefs.edit().putInt(pageView.tool == PdfPageView.MARKER ? "markerSize" : "penSize", size).apply();
+                    if (!drawing) startDrawing(false);
                     refreshDrawBar();
                 }
             });
@@ -1187,18 +1216,18 @@ public class PdfActivity extends Activity {
         row.addView(barUndo, square(38, 1));
         row.addView(barRedo, square(38, 1));
 
-        TextView close = new TextView(this);
-        close.setText("\u2715");
-        close.setTextSize(19);
-        close.setTextColor(BookView.GOLD);
-        close.setGravity(Gravity.CENTER);
-        close.setContentDescription("Close the drawing tools");
-        close.setOnClickListener(new View.OnClickListener() {
+        // The hand: back to reading, so a finger turns pages again (the stylus always draws).
+        handButton = new TextView(this);
+        handButton.setText("\u270B");
+        handButton.setTextSize(19);
+        handButton.setGravity(Gravity.CENTER);
+        handButton.setContentDescription("Read: a finger turns pages");
+        handButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                stopDrawing();
+                if (drawing) stopDrawing();
             }
         });
-        row.addView(close, square(40, 2));
+        row.addView(handButton, square(40, 2));
 
         android.widget.HorizontalScrollView slide = new android.widget.HorizontalScrollView(this);
         slide.setHorizontalScrollBarEnabled(false);
@@ -1260,7 +1289,7 @@ public class PdfActivity extends Activity {
         int[] tools = {PdfPageView.PEN, PdfPageView.MARKER, PdfPageView.ERASER};
         for (int i = 0; i < toolIcons.length; i++) {
             toolIcons[i].set(tools[i], colorOf(tools[i]), false);
-            if (pageView.tool == tools[i]) {
+            if (drawing && pageView.tool == tools[i]) {
                 GradientDrawable ring = new GradientDrawable();
                 ring.setShape(GradientDrawable.OVAL);
                 ring.setColor(0x40D4AF6A);
@@ -1270,6 +1299,12 @@ public class PdfActivity extends Activity {
                 toolIcons[i].setBackground(null);
             }
         }
+        GradientDrawable hand = new GradientDrawable();
+        hand.setShape(GradientDrawable.OVAL);
+        hand.setColor(drawing ? 0x00000000 : 0x40D4AF6A);
+        if (!drawing) hand.setStroke(Ui.dp(this, 2), BookView.GOLD);
+        handButton.setBackground(hand);
+        handButton.setTextColor(drawing ? 0x99FFFFFF : 0xFFFFFFFF);
         boolean eraser = pageView.tool == PdfPageView.ERASER;
         int current = pageView.tool == PdfPageView.MARKER ? pageView.markerColor : pageView.penColor;
         for (int i = 0; i < colorDots.length; i++) {
@@ -1294,22 +1329,9 @@ public class PdfActivity extends Activity {
 
     /** Opens or closes the drawing tools; while they are open a finger draws too. */
     /** Puts the pen button where it was last dragged to (bottom-right the first time). */
-    private boolean barRestored;
-
     private void placePen() {
         View parent = (View) penButton.getParent();
         if (parent == null || parent.getWidth() == 0) return;
-        // With a stylus, the drawing bar comes back open if it was left open last time.
-        if (!barRestored) {
-            barRestored = true;
-            if (prefs.getBoolean("drawBarOpen", false) && getSharedPreferences("pen", 0).getBoolean("stylusSeen", false)) {
-                penButton.post(new Runnable() {
-                    @Override public void run() {
-                        if (!closed && paged && !drawing) startDrawing(true);
-                    }
-                });
-            }
-        }
         float fx = prefs.getFloat("penX", 0.5f), fy = prefs.getFloat("penY", 0.86f);
         penButton.setX(Math.max(0, Math.min(1, fx)) * (parent.getWidth() - penButton.getWidth()));
         penButton.setY(Math.max(0, Math.min(1, fy)) * (parent.getHeight() - penButton.getHeight()));
@@ -1416,8 +1438,6 @@ public class PdfActivity extends Activity {
         }
         clearSelection();
         if (!drawing) {
-            // Every time drawing starts, the pen is red.
-            pageView.penColor = 0xFFE53935;
             drawing = true;
             for (PdfPageView v : pages) {
                 v.setDrawing(true);
@@ -1427,22 +1447,21 @@ public class PdfActivity extends Activity {
         if (withMenu) {
             refreshDrawBar();
             placeDrawBar();
-            prefs.edit().putBoolean("drawBarOpen", true).apply();
         }
+        if (drawBar.getVisibility() == View.VISIBLE) refreshDrawBar();
         refreshTools();
         bigTool.invalidate();
     }
 
     private void stopDrawing() {
         drawing = false;
-        drawBar.setVisibility(View.GONE);
-        prefs.edit().putBoolean("drawBarOpen", false).apply();
         for (PdfPageView v : pages) {
             v.setDrawing(false);
             v.updateExclusion();
         }
         if (ink.dirty) ink.save();
         refreshTools();
+        if (drawBar.getVisibility() == View.VISIBLE) refreshDrawBar();
     }
 
     /** Records the page as it was before a change, so undo can go back to it. */
