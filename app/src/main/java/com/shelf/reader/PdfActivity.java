@@ -406,7 +406,7 @@ public class PdfActivity extends Activity {
         // The pen tools open in a small panel beside the floating pen button.
         drawBar = buildDrawBar();
         drawBar.setVisibility(View.GONE);
-        root.addView(drawBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+        root.addView(drawBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
 
         // A round pen button floating over the page: tap to open the tools, drag to move it.
@@ -1252,7 +1252,8 @@ public class PdfActivity extends Activity {
                 refreshDrawBar();
             }
         });
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(Ui.dp(this, 140), ViewGroup.LayoutParams.WRAP_CONTENT);
+        // The slider takes all the room left over, so the bar fills the screen's width.
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(Ui.dp(this, 140), ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         row.addView(thickBar, tlp);
         row.addView(divider());
 
@@ -1290,7 +1291,8 @@ public class PdfActivity extends Activity {
 
         android.widget.HorizontalScrollView slide = new android.widget.HorizontalScrollView(this);
         slide.setHorizontalScrollBarEnabled(false);
-        slide.addView(row);
+        slide.setFillViewport(true);
+        slide.addView(row, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xF2101014);
         bg.setCornerRadius(Ui.dp(this, 30));
