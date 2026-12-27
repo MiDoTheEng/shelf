@@ -564,6 +564,48 @@ public class PdfActivity extends Activity {
      * short, so panning and zooming with a finger work almost at once after writing.
      */
     private static final long HAND_GRACE = 400;
+    /**
+     * For a few seconds after writing, a finger touch is held back until it shows what it is:
+     * if it moves (a pan or a page swipe) or a second finger joins (a zoom), it's let through
+     * at once from its start; if it just sits there or lifts without moving, it's a resting
+     * hand and is dropped. So the hand can't tap, long-press or open anything.
+     */
+    private static final long HAND_WATCH = 3000;
+    private static final long HAND_REST = 450;
+    private boolean pending;
+    private final java.util.ArrayList<MotionEvent> held = new java.util.ArrayList<>();
+    private float heldX, heldY;
+    /** A finger gesture already passed on, and whether it has moved. */
+    private boolean fingerLive, fingerMoved;
+    private float liveX, liveY;
+
+    private void dropHeld() {
+        for (MotionEvent m : held) m.recycle();
+        held.clear();
+        pending = false;
+    }
+
+    private boolean onBars(MotionEvent e) {
+        return inside(drawBar, e) || (topBar != null && topBar.getVisibility() == View.VISIBLE && inside(topBar, e));
+    }
+
+    private static boolean inside(View v, MotionEvent e) {
+        if (v == null || v.getVisibility() != View.VISIBLE || v.getWidth() == 0) return false;
+        int[] at = new int[2];
+        v.getLocationOnScreen(at);
+        float x = e.getRawX(), y = e.getRawY();
+        return x >= at[0] && x < at[0] + v.getWidth() && y >= at[1] && y < at[1] + v.getHeight();
+    }
+
+    /** Stops a finger gesture already passed on (the hand turned out to be resting). */
+    private void cancelLive(MotionEvent ev) {
+        if (!fingerLive) return;
+        MotionEvent cancel = MotionEvent.obtain(ev);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        route(cancel);
+        cancel.recycle();
+        fingerLive = false;
+    }
 
     private static boolean isPen(MotionEvent e, int i) {
         int t = e.getToolType(i);
@@ -575,10 +617,17 @@ public class PdfActivity extends Activity {
         return -1;
     }
 
-    /** A contact far wider than a fingertip (about 2 cm or more) is a palm, pen or no pen. */
+    /**
+     * A contact much wider than a fingertip (about 1.4 cm or more, on any finger in the
+     * touch) is a palm or the side of the hand, pen or no pen.
+     */
     private boolean palmSized(MotionEvent e) {
-        float mm = e.getTouchMajor() / (getResources().getDisplayMetrics().xdpi / 25.4f);
-        return mm >= 20f;
+        float perMm = getResources().getDisplayMetrics().xdpi / 25.4f;
+        for (int i = 0; i < e.getPointerCount(); i++) {
+            if (isPen(e, i)) continue;
+            if (e.getTouchMajor(i) / perMm >= 14f) return true;
+        }
+        return false;
     }
 
     /** The hover of the stylus, which comes before it touches: the hand is already down by then. */
@@ -587,6 +636,15 @@ public class PdfActivity extends Activity {
             int a = e.getActionMasked();
             stylusNear = a != MotionEvent.ACTION_HOVER_EXIT;
             lastStylus = SystemClock.uptimeMillis();
+            // The pen came near while a finger touch sat still on the page: that was the hand.
+            if (stylusNear && fingerLive && !fingerMoved) {
+                cancelLive(e);
+                rejecting = true;
+            }
+            if (stylusNear && pending) {
+                dropHeld();
+                rejecting = true;
+            }
         }
         return super.dispatchGenericMotionEvent(e);
     }
@@ -604,11 +662,54 @@ public class PdfActivity extends Activity {
         if (pen >= 0) lastStylus = SystemClock.uptimeMillis();
         if (action == MotionEvent.ACTION_DOWN) {
             relaying = false;
+            dropHeld();
+            fingerLive = false;
             // Near means it reported in just now (hovering sends a steady stream), so a pen that
             // left without saying so doesn't keep fingers locked out.
             long since = SystemClock.uptimeMillis() - lastStylus;
             boolean penAround = lastStylus > 0 && since < HAND_GRACE;
             rejecting = pen < 0 && (penAround || palmSized(ev));
+            // Soon after writing, hold the touch back until it shows it's a real gesture.
+            if (!rejecting && pen < 0 && lastStylus > 0 && since < HAND_WATCH && !onBars(ev)) {
+                pending = true;
+                heldX = ev.getRawX();
+                heldY = ev.getRawY();
+            }
+        }
+        if (pending) {
+            boolean end = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
+            float slop = Ui.dp(this, 12);
+            boolean moved = Math.hypot(ev.getRawX() - heldX, ev.getRawY() - heldY) > slop;
+            if (pen >= 0 || palmSized(ev)) {
+                dropHeld();
+                rejecting = true;
+            } else if (end) {
+                dropHeld();          // lifted without moving: a resting hand, or a tap — ignored
+                return true;
+            } else if (moved || ev.getPointerCount() > 1) {
+                // A real pan, swipe or pinch: pass it on from its very start.
+                java.util.ArrayList<MotionEvent> list = new java.util.ArrayList<>(held);
+                held.clear();
+                pending = false;
+                for (MotionEvent m : list) {
+                    route(m);
+                    m.recycle();
+                }
+                fingerLive = true;
+                fingerMoved = true;
+                return route(ev);
+            } else if (ev.getEventTime() - ev.getDownTime() > HAND_REST) {
+                dropHeld();          // sitting still: the hand resting on the page
+                rejecting = true;
+            } else {
+                held.add(MotionEvent.obtain(ev));
+                return true;
+            }
+        }
+        // A finger touch already let through that grows to palm size is the hand: stop it.
+        if (!rejecting && fingerLive && pen < 0 && palmSized(ev)) {
+            cancelLive(ev);
+            rejecting = true;
         }
         // The hand was already down (and taken for a finger) when the stylus touched: drop the
         // hand's touch and follow only the stylus from here.
@@ -621,7 +722,20 @@ public class PdfActivity extends Activity {
             rejecting = true;
             relaying = false;
         }
-        if (!rejecting) return route(ev);
+        if (!rejecting) {
+            if (pen < 0) {
+                if (action == MotionEvent.ACTION_DOWN) {
+                    fingerLive = true;
+                    fingerMoved = false;
+                    liveX = ev.getRawX();
+                    liveY = ev.getRawY();
+                } else if (Math.hypot(ev.getRawX() - liveX, ev.getRawY() - liveY) > Ui.dp(this, 12)) {
+                    fingerMoved = true;
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) fingerLive = false;
+            }
+            return route(ev);
+        }
 
         // The hand is down and ignored. If the stylus touches meanwhile, pass on just the stylus.
         boolean end = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
