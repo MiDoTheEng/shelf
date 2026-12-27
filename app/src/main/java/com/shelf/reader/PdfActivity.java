@@ -572,7 +572,7 @@ public class PdfActivity extends Activity {
      */
     private static final long HAND_WATCH = 3000;
     private static final long HAND_REST = 450;
-    private boolean pending;
+    private boolean handHeld;
     private final java.util.ArrayList<MotionEvent> held = new java.util.ArrayList<>();
     private float heldX, heldY;
     /** A finger gesture already passed on, and whether it has moved. */
@@ -582,7 +582,7 @@ public class PdfActivity extends Activity {
     private void dropHeld() {
         for (MotionEvent m : held) m.recycle();
         held.clear();
-        pending = false;
+        handHeld = false;
     }
 
     private boolean onBars(MotionEvent e) {
@@ -641,7 +641,7 @@ public class PdfActivity extends Activity {
                 cancelLive(e);
                 rejecting = true;
             }
-            if (stylusNear && pending) {
+            if (stylusNear && handHeld) {
                 dropHeld();
                 rejecting = true;
             }
@@ -671,12 +671,12 @@ public class PdfActivity extends Activity {
             rejecting = pen < 0 && (penAround || palmSized(ev));
             // Soon after writing, hold the touch back until it shows it's a real gesture.
             if (!rejecting && pen < 0 && lastStylus > 0 && since < HAND_WATCH && !onBars(ev)) {
-                pending = true;
+                handHeld = true;
                 heldX = ev.getRawX();
                 heldY = ev.getRawY();
             }
         }
-        if (pending) {
+        if (handHeld) {
             boolean end = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
             float slop = Ui.dp(this, 12);
             boolean moved = Math.hypot(ev.getRawX() - heldX, ev.getRawY() - heldY) > slop;
@@ -690,7 +690,7 @@ public class PdfActivity extends Activity {
                 // A real pan, swipe or pinch: pass it on from its very start.
                 java.util.ArrayList<MotionEvent> list = new java.util.ArrayList<>(held);
                 held.clear();
-                pending = false;
+                handHeld = false;
                 for (MotionEvent m : list) {
                     route(m);
                     m.recycle();
