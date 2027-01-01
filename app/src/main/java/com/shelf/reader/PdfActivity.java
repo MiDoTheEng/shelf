@@ -359,6 +359,18 @@ public class PdfActivity extends Activity {
         more.setContentDescription("More");
         bar.addView(more);
         topBar = bar;
+        // Whenever the reader's bar shows, hides or changes size, the drawing bar follows it.
+        bar.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (b - t != ob - ot && drawBar != null && drawBar.getVisibility() == View.VISIBLE) {
+                    drawBar.post(new Runnable() {
+                        @Override public void run() {
+                            placeDrawBar();
+                        }
+                    });
+                }
+            }
+        });
         root.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
@@ -570,7 +582,7 @@ public class PdfActivity extends Activity {
      * at once from its start; if it just sits there or lifts without moving, it's a resting
      * hand and is dropped. So the hand can't tap, long-press or open anything.
      */
-    private static final long HAND_WATCH = 3000;
+    private static final long HAND_WATCH = 1500;
     private static final long HAND_REST = 450;
     private boolean handHeld;
     private final java.util.ArrayList<MotionEvent> held = new java.util.ArrayList<>();
@@ -1751,10 +1763,27 @@ public class PdfActivity extends Activity {
             parentTop = at[1] + parent.getPaddingTop();
         }
         int under = Math.max(0, inset - parentTop);
-        int below = topBar != null && topBar.getVisibility() == View.VISIBLE
-                ? Math.max(under, topBar.getHeight()) : under;
+        int barH = 0;
+        if (topBar != null && topBar.getVisibility() == View.VISIBLE) {
+            barH = topBar.getHeight();
+            if (barH == 0) {
+                // Just shown and not laid out yet: measure it now so the bar moves at once.
+                int w = parent != null ? parent.getWidth() : getResources().getDisplayMetrics().widthPixels;
+                topBar.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                barH = topBar.getMeasuredHeight();
+            }
+        }
+        int below = Math.max(under, barH);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) drawBar.getLayoutParams();
         int top = below + Ui.dp(this, 4);
+        // Slide smoothly to the new place rather than jumping.
+        if (drawBar.getVisibility() == View.VISIBLE && drawBar.isLaidOut() && lp.topMargin != top) {
+            drawBar.animate().cancel();
+            drawBar.setTranslationY(drawBar.getTranslationY() + lp.topMargin - top);
+            drawBar.animate().translationY(0).setDuration(180)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
         lp.topMargin = top;
         int side = Ui.dp(this, 8);
         lp.leftMargin = side;
