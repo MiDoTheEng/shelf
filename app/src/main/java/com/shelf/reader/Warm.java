@@ -118,7 +118,7 @@ final class Warm {
                 return;
             }
             base.setShader(new LinearGradient(x, y, x + w, y + h, new int[]{SKY1, SKY2, SKY3}, null, Shader.TileMode.CLAMP));
-            glow.setShader(new RadialGradient(x + w * 0.84f, y + sunY(), w * 0.42f, 0x8CFFE3A0, 0x00FFE3A0, Shader.TileMode.CLAMP));
+            glow.setShader(new RadialGradient(x + w * 0.67f, y + sunY(), w * 0.42f, 0x8CFFE3A0, 0x00FFE3A0, Shader.TileMode.CLAMP));
             float k = Math.min(h * 0.34f, 84 * d), b = y + h;
             clip.reset(); clip.addRoundRect(box, r, r, Path.Direction.CW);
             far.reset(); far.moveTo(x, b - k * 0.35f);
@@ -138,7 +138,7 @@ final class Warm {
             c.clipPath(clip);
             c.drawRect(box, base);
             c.drawRect(box, glow);
-            flat.setColor(SUN); c.drawCircle(box.left + box.width() * 0.84f, box.top + sunY(), Math.min(30 * d, box.height() * 0.16f), flat);
+            flat.setColor(SUN); c.drawCircle(box.left + box.width() * 0.67f, box.top + sunY(), Math.min(30 * d, box.height() * 0.16f), flat);
             flat.setColor(FAR); c.drawPath(far, flat);
             flat.setColor(NEAR); c.drawPath(near, flat);
             c.restore();
