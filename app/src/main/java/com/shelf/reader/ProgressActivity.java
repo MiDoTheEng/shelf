@@ -77,7 +77,7 @@ public class ProgressActivity extends Activity {
         empty.setTextColor(0xFF6A6672);
         empty.setGravity(Gravity.CENTER);
         empty.setPadding(Ui.dp(this, 40), 0, Ui.dp(this, 40), 0);
-        empty.setText("Nothing here yet.\\n\\nOpen a book and read a little: it will appear here with how far "
+        empty.setText("Nothing here yet.\n\nOpen a book and read a little: it will appear here with how far "
                 + "you got, and move to Finished when you reach the end.");
         body.addView(empty, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));

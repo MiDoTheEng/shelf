@@ -16,7 +16,7 @@
         <item name="android:colorAccent">#8E3450</item>
         <item name="android:windowBackground">@color/warm_page</item>
         <item name="android:statusBarColor">@color/warm_page</item>
-        <item name="android:navigationBarColor">@color/warm_page</item>
+        <item name="android:navigationBarColor">#F1E8D9</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:alertDialogTheme">@style/WarmDialog</item>
