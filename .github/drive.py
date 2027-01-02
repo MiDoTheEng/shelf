@@ -46,10 +46,10 @@ try:
     names=[pdf(n) for n in ("The Quiet Garden","Water Hammer","Letters Home","Small Rivers","A Desert Year")]
     start("com.shelf.reader/.MainActivity"); shot("01-empty")
     sh("content call --uri content://media --method scan_volume --arg external_primary"); time.sleep(5)
+    D=f"/data/data/{P}/files"; own=sh(f"stat -c %u:%g /data/data/{P}").strip(); sh(f"mkdir -p {D}")
     for n in names:
-        m=re.search(r"_id=(\d+)",sh(f"content query --uri content://media/external/file --projection _id --where \"_display_name='{n}'\""))
-        print(n,m)
-        if m: sh(f"am start -n {P}/.MainActivity -a android.intent.action.VIEW -t application/pdf --grant-read-uri-permission -d content://media/external/file/{m.group(1)}"); time.sleep(8); shot("02-reader"); back(3); back(2); sh(f"am start -n {P}/.MainActivity"); time.sleep(3)
+        sh(f"cp /sdcard/Download/{n} {D}/{n}; chown {own} {D}/{n}; chmod 644 {D}/{n}; restorecon -R {D}")
+        sh(f"am start -n {P}/.MainActivity -a android.intent.action.VIEW -t application/pdf -d file://{D}/{n}"); time.sleep(8); shot("02-reader"); sh("input tap 540 1200"); time.sleep(2); shot("02b-reader"); back(2); back(3); sh(f"am start -n {P}/.MainActivity"); time.sleep(3)
     shot("03-home"); swipe(); shot("04-home2")
     for a in ("Progress","Pick","Music","XQueue","Words","Quotes"):
         sh(f"am start -n {P}/.{a}Activity"); time.sleep(4); shot("05-"+a); back(2)
