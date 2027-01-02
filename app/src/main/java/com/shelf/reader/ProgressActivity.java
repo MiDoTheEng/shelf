@@ -42,7 +42,7 @@ public class ProgressActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF15151C, 0xFF09090C}));
+                new int[]{0xFFFAF5EB, 0xFFF1E8D9}));
 
         LinearLayout bar = Ui.bar(this);
         bar.addView(Ui.barButton(this, "\u2039", 26, new View.OnClickListener() {
@@ -74,7 +74,7 @@ public class ProgressActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT));
         empty = new TextView(this);
         empty.setTextSize(14.5f);
-        empty.setTextColor(0x99B8B2A6);
+        empty.setTextColor(0xFF6A6672);
         empty.setGravity(Gravity.CENTER);
         empty.setPadding(Ui.dp(this, 40), 0, Ui.dp(this, 40), 0);
         empty.setText("Nothing here yet.\\n\\nOpen a book and read a little: it will appear here with how far "
@@ -142,7 +142,7 @@ public class ProgressActivity extends Activity {
                 t.setTextSize(11.5f);
                 t.setLetterSpacing(0.16f);
                 t.setTypeface(Typeface.DEFAULT_BOLD);
-                t.setTextColor(0xCCD4AF6A);
+                t.setTextColor(0xFF86333F);
                 t.setPadding(side + Ui.dp(c, 6), Ui.dp(c, 18), side, Ui.dp(c, 6));
                 return t;
             }
@@ -153,9 +153,9 @@ public class ProgressActivity extends Activity {
             card.setOrientation(LinearLayout.HORIZONTAL);
             card.setPadding(Ui.dp(c, 12), Ui.dp(c, 12), Ui.dp(c, 16), Ui.dp(c, 12));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xFF17171D);
+            bg.setColor(0xFFFFFFFF);
             bg.setCornerRadius(Ui.dp(c, 14));
-            bg.setStroke(Ui.dp(c, 1), e.finished > 0 ? 0x5566BB6A : 0x33D4AF6A);
+            bg.setStroke(Ui.dp(c, 1), e.finished > 0 ? 0x551B8150 : 0x338E6420);
             card.setBackground(bg);
 
             // The little cover.
@@ -182,13 +182,13 @@ public class ProgressActivity extends Activity {
             name.setMaxLines(2);
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             name.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
-            name.setTextColor(0xFFEFE8D8);
+            name.setTextColor(0xFF1A1620);
             text.addView(name);
             if (!e.author.isEmpty()) {
                 TextView by = new TextView(c);
                 by.setText(e.author);
                 by.setTextSize(12);
-                by.setTextColor(0x99E8E2D4);
+                by.setTextColor(0xFF4A4552);
                 text.addView(by);
             }
 
@@ -196,12 +196,12 @@ public class ProgressActivity extends Activity {
             int pct = Math.min(100, Math.round(e.progress * 100));
             LinearLayout track = new LinearLayout(c);
             GradientDrawable trackBg = new GradientDrawable();
-            trackBg.setColor(0x33FFFFFF);
+            trackBg.setColor(0x1F402810);
             trackBg.setCornerRadius(Ui.dp(c, 3));
             track.setBackground(trackBg);
             View fill = new View(c);
             GradientDrawable fillBg = new GradientDrawable();
-            fillBg.setColor(e.finished > 0 ? 0xFF66BB6A : BookView.GOLD);
+            fillBg.setColor(e.finished > 0 ? 0xFF1B8150 : Warm.ACC);
             fillBg.setCornerRadius(Ui.dp(c, 3));
             fill.setBackground(fillBg);
             track.addView(fill, new LinearLayout.LayoutParams(0, Ui.dp(c, 5), Math.max(0.01f, pct)));
@@ -213,7 +213,7 @@ public class ProgressActivity extends Activity {
 
             TextView where = new TextView(c);
             where.setTextSize(12);
-            where.setTextColor(0xCCD4AF6A);
+            where.setTextColor(0xFF86333F);
             where.setPadding(0, Ui.dp(c, 6), 0, 0);
             String place = e.where.isEmpty() ? "" : e.where + "   \u00B7   ";
             where.setText(e.finished > 0 ? "\u2713  Finished " + date(e.finished) : place + pct + "%");
@@ -221,7 +221,7 @@ public class ProgressActivity extends Activity {
 
             TextView when = new TextView(c);
             when.setTextSize(11.5f);
-            when.setTextColor(0x80B8B2A6);
+            when.setTextColor(0xFF6A6672);
             when.setPadding(0, Ui.dp(c, 2), 0, 0);
             when.setText(e.finished > 0 ? "Started " + date(e.started)
                     : "Last read " + DateUtils.getRelativeTimeSpanString(e.lastRead));

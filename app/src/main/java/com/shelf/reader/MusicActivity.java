@@ -46,7 +46,7 @@ public class MusicActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF15151C, 0xFF09090C}));
+                new int[]{0xFFFAF5EB, 0xFFF1E8D9}));
 
         LinearLayout bar = Ui.bar(this);
         bar.addView(Ui.barButton(this, "‹", 26, new View.OnClickListener() {
@@ -132,13 +132,13 @@ public class MusicActivity extends Activity {
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12));
         GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0x2AD4AF6A, 0x10D4AF6A});
+                new int[]{0x2A8E6420, 0x108E6420});
         bg.setCornerRadius(Ui.dp(this, 16));
-        bg.setStroke(Math.max(1, Ui.dp(this, 1)), 0x55D4AF6A);
+        bg.setStroke(Math.max(1, Ui.dp(this, 1)), 0x558E6420);
         card.setBackground(bg);
         nowTitle = new TextView(this);
         nowTitle.setTextSize(15);
-        nowTitle.setTextColor(0xFFEFE8D8);
+        nowTitle.setTextColor(0xFF1A1620);
         nowTitle.setTypeface(Typeface.create(Typeface.SERIF, Typeface.ITALIC));
         nowTitle.setMaxLines(2);
         card.addView(nowTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -173,7 +173,7 @@ public class MusicActivity extends Activity {
         TextView b = new TextView(this);
         b.setText(symbol);
         b.setTextSize(20);
-        b.setTextColor(BookView.GOLD);
+        b.setTextColor(Warm.ACC);
         b.setGravity(Gravity.CENTER);
         b.setOnClickListener(l);
         b.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 46)));
@@ -282,7 +282,7 @@ public class MusicActivity extends Activity {
                 + "Sonata recording is CC BY-SA 2.0 DE. Bach's Prelude in C performed by Kimiko "
                 + "Ishizaka; Satie's Gymnopédie by Robin Alciatore.");
         t.setTextSize(11.5f);
-        t.setTextColor(0x88E8E2D4);
+        t.setTextColor(0xFF4A4552);
         t.setLineSpacing(0, 1.2f);
         t.setPadding(Ui.dp(this, 22), Ui.dp(this, 18), Ui.dp(this, 22), Ui.dp(this, 10));
         return t;
@@ -304,7 +304,7 @@ public class MusicActivity extends Activity {
                 h.setText(((String) row).toUpperCase(Locale.ROOT));
                 h.setTextSize(12);
                 h.setLetterSpacing(0.12f);
-                h.setTextColor(0xAAD4AF6A);
+                h.setTextColor(0xFF86333F);
                 h.setPadding(Ui.dp(c, 22), Ui.dp(c, 18), Ui.dp(c, 22), Ui.dp(c, 6));
                 return h;
             }
@@ -317,26 +317,26 @@ public class MusicActivity extends Activity {
             r.setOrientation(LinearLayout.HORIZONTAL);
             r.setGravity(Gravity.CENTER_VERTICAL);
             r.setPadding(Ui.dp(c, 22), Ui.dp(c, 10), Ui.dp(c, 16), Ui.dp(c, 10));
-            if (now) r.setBackgroundColor(0x14D4AF6A);
+            if (now) r.setBackgroundColor(0x148E6420);
             LinearLayout text = new LinearLayout(c);
             text.setOrientation(LinearLayout.VERTICAL);
             TextView name = new TextView(c);
             name.setText(t.title);
             name.setTextSize(15);
-            name.setTextColor(now ? BookView.GOLD : 0xFFEFE8D8);
+            name.setTextColor(now ? Warm.ACC : 0xFF1A1620);
             name.setTypeface(Typeface.create(Typeface.SERIF, now ? Typeface.BOLD : Typeface.NORMAL));
             text.addView(name);
             TextView sub = new TextView(c);
             sub.setText(mb(t.bytes) + (have ? "  ·  downloaded" : ""));
             sub.setTextSize(11.5f);
-            sub.setTextColor(0x88E8E2D4);
+            sub.setTextColor(0xFF4A4552);
             text.addView(sub);
             r.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             TextView state = new TextView(c);
             state.setGravity(Gravity.CENTER);
             state.setTextSize(pct != null ? 13 : 18);
-            state.setTextColor(have || pct != null ? BookView.GOLD : 0x99E8E2D4);
+            state.setTextColor(have || pct != null ? Warm.ACC : 0xFF4A4552);
             if (pct != null) state.setText(pct + "%");
             else if (!have) state.setText("⬇");
             else if (now && MusicService.playing) state.setText("❚❚");

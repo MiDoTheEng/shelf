@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF15151C, 0xFF09090C}));
+                new int[]{0xFFFAF5EB, 0xFFF1E8D9}));
 
         shelvesRoot = root;
         ListView list = new ListView(this);
@@ -75,29 +75,33 @@ public class MainActivity extends Activity {
         // Title with the sync button, then a row of tabs: Quotes, Words, Progress.
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(Ui.dp(this, 22), Ui.dp(this, 30), Ui.dp(this, 18), Ui.dp(this, 6));
+        header.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 6));
+        // the sun-and-hills card holds the name, the motto, the count and the sync button
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setBackground(Warm.sky(this, 32));
+        top.setPadding(Ui.dp(this, 22), Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 30));
+        top.setMinimumHeight(Ui.dp(this, 150));
+        top.setGravity(Gravity.TOP);
         LinearLayout names = new LinearLayout(this);
         names.setOrientation(LinearLayout.VERTICAL);
         TextView title = new TextView(this);
         title.setText("Shelf");
         title.setTextSize(36);
         title.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
-        title.setTextColor(0xFFF2ECDD);
+        title.setTextColor(0xFFFFFFFF);
         names.addView(title);
         TextView motto = new TextView(this);
         motto.setText("Reading Saved Me");
         motto.setTextSize(15);
         motto.setTypeface(Typeface.create(Typeface.SERIF, Typeface.ITALIC));
-        motto.setTextColor(0xFFD4AF6A);
+        motto.setTextColor(0xFFFFE3A0);
         motto.setLetterSpacing(0.04f);
         motto.setPadding(0, 0, 0, Ui.dp(this, 4));
         names.addView(motto);
         subtitle = new TextView(this);
         subtitle.setTextSize(13);
-        subtitle.setTextColor(0x99B8B2A6);
+        subtitle.setTextColor(0xFFFFFFFF);
         names.addView(subtitle);
         top.addView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView sync = Ui.pill(this, "\u21BB", false);
@@ -144,12 +148,12 @@ public class MainActivity extends Activity {
         search.setHint("\u2315  Search your library");
         search.setSingleLine(true);
         search.setTextSize(15);
-        search.setTextColor(0xFFF2ECDD);
-        search.setHintTextColor(0x77B8B2A6);
+        search.setTextColor(0xFF1A1620);
+        search.setHintTextColor(0xFF6A6672);
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         GradientDrawable box = new GradientDrawable();
-        box.setColor(0x14FFFFFF);
-        box.setStroke(Math.max(1, Ui.dp(this, 1)), 0x40D4AF6A);
+        box.setColor(0xFFFFFFFF);
+        box.setStroke(Math.max(1, Ui.dp(this, 1)), 0x408E6420);
         box.setCornerRadius(Ui.dp(this, 22));
         search.setBackground(box);
         search.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
@@ -180,12 +184,12 @@ public class MainActivity extends Activity {
         pick.setText("\u2726   What should I read next?");
         pick.setTextSize(14.5f);
         pick.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC));
-        pick.setTextColor(BookView.GOLD);
+        pick.setTextColor(Warm.ACC);
         pick.setGravity(Gravity.CENTER);
         pick.setPadding(Ui.dp(this, 16), Ui.dp(this, 11), Ui.dp(this, 16), Ui.dp(this, 11));
         GradientDrawable pickBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0x26D4AF6A, 0x0FD4AF6A});
-        pickBg.setStroke(Math.max(1, Ui.dp(this, 1)), 0x80D4AF6A);
+                new int[]{0xFFF6E1E6, 0xFFFBEFE0});
+        pickBg.setStroke(Math.max(1, Ui.dp(this, 1)), 0x338E3450);
         pickBg.setCornerRadius(Ui.dp(this, 22));
         pick.setBackground(pickBg);
         pick.setOnClickListener(new View.OnClickListener() {
@@ -217,10 +221,10 @@ public class MainActivity extends Activity {
         add.setTextSize(30);
         add.setIncludeFontPadding(false);
         add.setGravity(Gravity.CENTER);
-        add.setTextColor(0xFF17130B);
+        add.setTextColor(0xFFFFFFFF);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(BookView.GOLD);
+        circle.setColor(Warm.ACC);
         add.setBackground(circle);
         add.setElevation(Ui.dp(this, 10));
         add.setContentDescription("Add books");
@@ -388,7 +392,7 @@ public class MainActivity extends Activity {
                 t.setTextSize(11.5f);
                 t.setLetterSpacing(0.16f);
                 t.setTypeface(Typeface.DEFAULT_BOLD);
-                t.setTextColor(0xCCD4AF6A);
+                t.setTextColor(0xFF86333F);
                 t.setPadding(Ui.dp(MainActivity.this, 22), Ui.dp(MainActivity.this, 22),
                         Ui.dp(MainActivity.this, 22), Ui.dp(MainActivity.this, 2));
                 final String section = row.section;
@@ -974,7 +978,7 @@ public class MainActivity extends Activity {
         TextView label = new TextView(this);
         label.setText(caption);
         label.setTextSize(12);
-        label.setTextColor(0xCCD4AF6A);
+        label.setTextColor(0xFF86333F);
         label.setPadding(Ui.dp(this, 4), Ui.dp(this, 10), 0, 0);
         box.addView(label);
         EditText edit = new EditText(this);
@@ -1017,7 +1021,7 @@ public class MainActivity extends Activity {
     private void fetch(final Book b, final boolean openAfter) {
         final TextView msg = new TextView(this);
         msg.setTextSize(14);
-        msg.setTextColor(Ui.INK);
+        msg.setTextColor(Warm.BODY);
         msg.setPadding(Ui.dp(this, 24), Ui.dp(this, 16), Ui.dp(this, 24), Ui.dp(this, 4));
         msg.setText("Downloading \u201C" + b.title + "\u201D from your online library\u2026");
         final boolean[] cancelled = {false};

@@ -1,10 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="shelf_bg">#0C0C10</color>
+    <color name="warm_page">#FAF5EB</color>
     <color name="shelf_gold">#D4AF6A</color>
     <color name="icon_bg">#101015</color>
 
-    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+    <style name="WarmDialog" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#8E3450</item>
+        <item name="android:windowBackground">@drawable/dlg_warm</item>
+    </style>
+    <!-- shelves, lists and settings: light -->
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#FAF5EB</item>
+        <item name="android:colorPrimaryDark">#FAF5EB</item>
+        <item name="android:colorAccent">#8E3450</item>
+        <item name="android:windowBackground">@color/warm_page</item>
+        <item name="android:statusBarColor">@color/warm_page</item>
+        <item name="android:navigationBarColor">@color/warm_page</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:alertDialogTheme">@style/WarmDialog</item>
+    </style>
+    <!-- the reading screens keep the dark frame -->
+    <style name="ReaderTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorPrimary">@color/shelf_bg</item>
         <item name="android:colorPrimaryDark">@color/shelf_bg</item>
         <item name="android:colorAccent">@color/shelf_gold</item>

@@ -9,7 +9,7 @@ import android.graphics.Shader;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 
-/** One shelf: a row of books standing on a softly glowing plank. */
+/** One shelf: a row of books standing on a wooden plank. */
 final class ShelfRow extends LinearLayout {
     final BookView[] slots;
     private final float d;
@@ -37,10 +37,10 @@ final class ShelfRow extends LinearLayout {
             slots[i] = new BookView(c);
             addView(slots[i], new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         }
-        hintPaint.setColor(0x80B8B2A6);
+        hintPaint.setColor(0xFF6A6672);
         hintPaint.setTextSize(13.5f * d);
         hintPaint.setTextAlign(Paint.Align.CENTER);
-        namePaint.setColor(0xCCE8E2D4);
+        namePaint.setColor(0xFF2E2834);
         namePaint.setTextSize(11.5f * d);
     }
 
@@ -53,12 +53,12 @@ final class ShelfRow extends LinearLayout {
         super.onSizeChanged(w, h, oldw, oldh);
         float top = h - BELOW * d;
         names.clear();
-        plank = new LinearGradient(0, top, 0, top + 9 * d, 0xFF2B2B35, 0xFF131318, Shader.TileMode.CLAMP);
+        plank = new LinearGradient(0, top, 0, top + 9 * d, 0xFFC99A62, 0xFF9A6836, Shader.TileMode.CLAMP);
         line = new LinearGradient(0, 0, w, 0,
-                new int[]{0x00D4AF6A, 0xAAD4AF6A, 0xAAD4AF6A, 0x00D4AF6A},
+                new int[]{0x00FFF1D6, 0xCCFFF1D6, 0xCCFFF1D6, 0x00FFF1D6},
                 new float[]{0f, 0.25f, 0.75f, 1f}, Shader.TileMode.CLAMP);
-        glowDown = new LinearGradient(0, top + 9 * d, 0, top + 29 * d, 0x30D4AF6A, 0x00D4AF6A, Shader.TileMode.CLAMP);
-        glowUp = new LinearGradient(0, top - 80 * d, 0, top, 0x00D4AF6A, 0x12D4AF6A, Shader.TileMode.CLAMP);
+        glowDown = new LinearGradient(0, top + 9 * d, 0, top + 29 * d, 0x30402810, 0x00402810, Shader.TileMode.CLAMP);
+        glowUp = new LinearGradient(0, top - 80 * d, 0, top, 0x00402810, 0x12402810, Shader.TileMode.CLAMP);
     }
 
     @Override protected void onDraw(Canvas canvas) {
