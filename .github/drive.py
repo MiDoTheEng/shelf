@@ -33,7 +33,26 @@ P="com.shelf.reader"
 try:
     print(sp.run(["adb","install","-r"]+glob.glob("app/build/outputs/apk/release/*.apk"),capture_output=True,text=True))
     for q in ("CAMERA","RECORD_AUDIO","READ_MEDIA_IMAGES","READ_MEDIA_VIDEO","POST_NOTIFICATIONS","ACCESS_FINE_LOCATION"): sh(f"pm grant {P} android.permission.{q}")
-    start("com.shelf.reader/.MainActivity")
-    shot("01-home"); print(dump()[:2500]); swipe(); shot("02-home2")
+    sp.run(["adb","root"]); time.sleep(6)
+    def pdf(name):
+        o=["<</Type/Catalog/Pages 2 0 R>>","<</Type/Pages/Kids[%s]/Count 5>>"%" ".join(f"{i} 0 R" for i in range(4,9)),"<</Type/Font/Subtype/Type1/BaseFont/Times-Roman>>"]
+        o+=[f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 600]/Resources<</Font<</F 3 0 R>>>>/Contents {i+5} 0 R>>" for i in range(4,9)]
+        for i in range(5):
+            c=f"BT /F 26 Tf 40 480 Td ({name}) Tj 0 -60 Td /F 14 Tf (Page {i+1} of a quiet little test book.) Tj ET"; o.append(f"<</Length {len(c)}>>stream\n{c}\nendstream")
+        b="%PDF-1.4\n"; off=[]
+        for i,x in enumerate(o): off.append(len(b)); b+=f"{i+1} 0 obj{x}endobj\n"
+        x=len(b); b+=f"xref\n0 {len(o)+1}\n0000000000 65535 f \n"+"".join("%010d 00000 n \n"%k for k in off)+f"trailer<</Size {len(o)+1}/Root 1 0 R>>\nstartxref\n{x}\n%%EOF"
+        fn="/tmp/"+name.replace(" ","_")+".pdf"; open(fn,"w").write(b); sp.run(["adb","push",fn,"/sdcard/Download/"]); return fn.split("/")[-1]
+    names=[pdf(n) for n in ("The Quiet Garden","Water Hammer","Letters Home","Small Rivers","A Desert Year")]
+    start("com.shelf.reader/.MainActivity"); shot("01-empty")
+    sh("content call --uri content://media --method scan_volume --arg external_primary"); time.sleep(5)
+    for n in names:
+        m=re.search(r"_id=(\d+)",sh(f"content query --uri content://media/external/file --projection _id --where \"_display_name='{n}'\""))
+        print(n,m)
+        if m: sh(f"am start -n {P}/.MainActivity -a android.intent.action.VIEW -t application/pdf --grant-read-uri-permission -d content://media/external/file/{m.group(1)}"); time.sleep(8); shot("02-reader"); back(3); back(2); sh(f"am start -n {P}/.MainActivity"); time.sleep(3)
+    shot("03-home"); swipe(); shot("04-home2")
+    for a in ("Progress","Pick","Music","XQueue","Words","Quotes"):
+        sh(f"am start -n {P}/.{a}Activity"); time.sleep(4); shot("05-"+a); back(2)
+    print(dump()[:1500])
 except Exception: traceback.print_exc(); shot("99-stuck")
 end(P)
