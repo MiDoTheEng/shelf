@@ -33,7 +33,7 @@ public class WordsActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF15151C, 0xFF09090C}));
+                new int[]{0xFFFAF5EB, 0xFFF1E8D9}));
 
         LinearLayout bar = Ui.bar(this);
         bar.addView(Ui.barButton(this, "‹", 26, new View.OnClickListener() {
@@ -73,7 +73,7 @@ public class WordsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT));
         empty = new TextView(this);
         empty.setTextSize(14.5f);
-        empty.setTextColor(0x99B8B2A6);
+        empty.setTextColor(0xFF6A6672);
         empty.setGravity(Gravity.CENTER);
         empty.setPadding(Ui.dp(this, 40), 0, Ui.dp(this, 40), 0);
         empty.setText("No words yet.\n\nWhile reading, hold a word or sentence and tap “Translate”. "
@@ -110,21 +110,21 @@ public class WordsActivity extends Activity {
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(Ui.dp(c, 18), Ui.dp(c, 14), Ui.dp(c, 18), Ui.dp(c, 14));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xFF17171D);
+            bg.setColor(0xFFFFFFFF);
             bg.setCornerRadius(Ui.dp(c, 14));
-            bg.setStroke(Ui.dp(c, 1), 0x33D4AF6A);
+            bg.setStroke(Ui.dp(c, 1), 0x338E6420);
             card.setBackground(bg);
 
             TextView en = new TextView(c);
             en.setTextSize(16.5f);
             en.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
-            en.setTextColor(0xFFEFE8D8);
+            en.setTextColor(0xFF1A1620);
             en.setText(e.text);
             card.addView(en);
 
             TextView ar = new TextView(c);
             ar.setTextSize(19);
-            ar.setTextColor(0xFFD4AF6A);
+            ar.setTextColor(0xFF86333F);
             ar.setGravity(Gravity.END);
             ar.setTextDirection(View.TEXT_DIRECTION_RTL);
             ar.setPadding(0, Ui.dp(c, 6), 0, 0);
@@ -134,7 +134,7 @@ public class WordsActivity extends Activity {
             if (!e.meanings.isEmpty()) {
                 TextView more = new TextView(c);
                 more.setTextSize(14);
-                more.setTextColor(0xB3EFE8D8);
+                more.setTextColor(0xFF4A4552);
                 more.setGravity(Gravity.END);
                 more.setTextDirection(View.TEXT_DIRECTION_RTL);
                 more.setLineSpacing(Ui.dp(c, 2), 1f);
@@ -146,7 +146,7 @@ public class WordsActivity extends Activity {
             if (!e.book.isEmpty()) {
                 TextView book = new TextView(c);
                 book.setTextSize(11.5f);
-                book.setTextColor(0x80B8B2A6);
+                book.setTextColor(0xFF6A6672);
                 book.setPadding(0, Ui.dp(c, 8), 0, 0);
                 book.setText(e.book);
                 card.addView(book);

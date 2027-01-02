@@ -84,7 +84,7 @@ public class PickActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF15151C, 0xFF09090C}));
+                new int[]{0xFFFAF5EB, 0xFFF1E8D9}));
 
         LinearLayout bar = Ui.bar(this);
         bar.addView(Ui.barButton(this, "‹", 26, new View.OnClickListener() {
@@ -113,7 +113,7 @@ public class PickActivity extends Activity {
 
         status = new TextView(this);
         status.setTextSize(12.5f);
-        status.setTextColor(0x99D4AF6A);
+        status.setTextColor(0xFF86333F);
         status.setPadding(Ui.dp(this, 20), Ui.dp(this, 2), Ui.dp(this, 20), Ui.dp(this, 6));
         root.addView(status);
 
@@ -523,9 +523,9 @@ public class PickActivity extends Activity {
             card.setGravity(Gravity.CENTER_VERTICAL);
             card.setPadding(Ui.dp(c, 12), Ui.dp(c, 12), Ui.dp(c, 14), Ui.dp(c, 12));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(position == 0 && p.count > 0 ? 0x24D4AF6A : 0x12FFFFFF);
+            bg.setColor(position == 0 && p.count > 0 ? 0x248E6420 : 0xFFFFFFFF);
             bg.setCornerRadius(Ui.dp(c, 14));
-            if (position == 0 && p.count > 0) bg.setStroke(Math.max(1, Ui.dp(c, 1)), 0x66D4AF6A);
+            if (position == 0 && p.count > 0) bg.setStroke(Math.max(1, Ui.dp(c, 1)), 0x668E6420);
             card.setBackground(bg);
 
             // Its place on the list.
@@ -533,14 +533,14 @@ public class PickActivity extends Activity {
             rank.setText(p.count > 0 ? String.valueOf(position + 1) : "–");
             rank.setTextSize(20);
             rank.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
-            rank.setTextColor(p.count > 0 ? BookView.GOLD : 0x55FFFFFF);
+            rank.setTextColor(p.count > 0 ? Warm.ACC : 0xFF86818C);
             rank.setGravity(Gravity.CENTER);
             card.addView(rank, new LinearLayout.LayoutParams(Ui.dp(c, 34), ViewGroup.LayoutParams.WRAP_CONTENT));
 
             final ImageView cover = new ImageView(c);
             cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
             GradientDrawable coverBg = new GradientDrawable();
-            coverBg.setColor(0x22FFFFFF);
+            coverBg.setColor(0x1F402810);
             coverBg.setCornerRadius(Ui.dp(c, 3));
             cover.setBackground(coverBg);
             Bitmap known = CoverCache.cached(p.book);
@@ -566,13 +566,13 @@ public class PickActivity extends Activity {
             name.setMaxLines(2);
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             name.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
-            name.setTextColor(0xFFEFE8D8);
+            name.setTextColor(0xFF1A1620);
             text.addView(name);
             if (p.book.author != null && !p.book.author.isEmpty()) {
                 TextView by = new TextView(c);
                 by.setText(p.book.author);
                 by.setTextSize(12);
-                by.setTextColor(0x99E8E2D4);
+                by.setTextColor(0xFF4A4552);
                 text.addView(by);
             }
             TextView stars = new TextView(c);
@@ -580,18 +580,18 @@ public class PickActivity extends Activity {
             stars.setPadding(0, Ui.dp(c, 6), 0, 0);
             if (!p.checked) {
                 stars.setText("Checking…");
-                stars.setTextColor(0x66FFFFFF);
+                stars.setTextColor(0xFF86818C);
             } else if (p.failed) {
                 stars.setText("Couldn't check yet \u2014 tap \u21BB");
-                stars.setTextColor(0x88D4AF6A);
+                stars.setTextColor(0xFF86333F);
             } else if (p.count <= 0) {
                 stars.setText("No ratings found");
-                stars.setTextColor(0x66FFFFFF);
+                stars.setTextColor(0xFF86818C);
             } else {
                 stars.setText(starLine(p.average) + "   " + String.format(Locale.US, "%.2f", p.average)
                         + "   ·   " + String.format(Locale.US, "%,d", p.count)
                         + (p.count == 1 ? " rating" : " ratings"));
-                stars.setTextColor(BookView.GOLD);
+                stars.setTextColor(Warm.ACC);
             }
             text.addView(stars);
             card.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));

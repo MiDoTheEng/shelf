@@ -20,6 +20,18 @@ final class Ui {
 
     private Ui() {}
 
+    /** True on the reading screens, which keep their dark bars so the page is the only light thing. */
+    static boolean reading(Context c) {
+        while (c instanceof android.content.ContextWrapper) {
+            if (c instanceof PdfActivity || c instanceof ReaderActivity) return true;
+            if (c instanceof android.app.Activity) return false;
+            c = ((android.content.ContextWrapper) c).getBaseContext();
+        }
+        return false;
+    }
+
+    static int ink(Context c) { return reading(c) ? INK : Warm.BODY; }
+
     static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
     }
@@ -28,7 +40,7 @@ final class Ui {
         LinearLayout bar = new LinearLayout(c);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(BAR);
+        bar.setBackgroundColor(reading(c) ? BAR : 0xFFFAF5EB);
         bar.setPadding(dp(c, 4), dp(c, 2), dp(c, 4), dp(c, 2));
         bar.setClickable(true);
         return bar;
@@ -38,7 +50,7 @@ final class Ui {
         TextView t = new TextView(c);
         t.setText(text);
         t.setTextSize(sizeSp);
-        t.setTextColor(INK);
+        t.setTextColor(ink(c));
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setGravity(Gravity.CENTER);
         t.setMinWidth(dp(c, 48));
@@ -51,7 +63,7 @@ final class Ui {
         TextView t = new TextView(c);
         t.setText(text);
         t.setTextSize(15);
-        t.setTextColor(INK);
+        t.setTextColor(ink(c));
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setPadding(dp(c, 4), 0, dp(c, 4), 0);
@@ -132,11 +144,12 @@ final class Ui {
 
     static void stylePill(TextView t, boolean filled) {
         Context c = t.getContext();
-        t.setTextColor(filled ? 0xFF17130B : BookView.GOLD);
+        boolean dark = reading(c);
+        t.setTextColor(dark ? (filled ? 0xFF17130B : BookView.GOLD) : filled ? 0xFFFFFFFF : Warm.ACC);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(c, 22));
-        bg.setColor(filled ? BookView.GOLD : 0xF2101014);
-        bg.setStroke(dp(c, 1), filled ? BookView.GOLD : 0x88D4AF6A);
+        bg.setColor(dark ? (filled ? BookView.GOLD : 0xF2101014) : filled ? Warm.ACC : 0xFFFFFFFF);
+        bg.setStroke(dp(c, 1), dark ? (filled ? BookView.GOLD : 0x88D4AF6A) : filled ? Warm.ACC : 0x338E3450);
         t.setBackground(bg);
     }
 

@@ -154,7 +154,7 @@ final class Translate {
         final String source = text.trim();
         final TextView arabic = new TextView(a);
         arabic.setTextSize(21);
-        arabic.setTextColor(Ui.INK);
+        arabic.setTextColor(Ui.ink(a));
         arabic.setGravity(Gravity.END);
         arabic.setTextDirection(View.TEXT_DIRECTION_RTL);
         arabic.setLineSpacing(Ui.dp(a, 4), 1f);
@@ -163,7 +163,7 @@ final class Translate {
 
         final TextView meanings = new TextView(a);
         meanings.setTextSize(15);
-        meanings.setTextColor(0xCCEFE8D8);
+        meanings.setTextColor(Ui.reading(a) ? 0xCCEFE8D8 : 0xFF4A4552);
         meanings.setGravity(Gravity.END);
         meanings.setTextDirection(View.TEXT_DIRECTION_RTL);
         meanings.setLineSpacing(Ui.dp(a, 3), 1f);
@@ -173,13 +173,13 @@ final class Translate {
 
         final TextView status = new TextView(a);
         status.setTextSize(12.5f);
-        status.setTextColor(0x99B8B2A6);
+        status.setTextColor(Ui.reading(a) ? 0x99B8B2A6 : Warm.MUTED);
         status.setPadding(0, Ui.dp(a, 12), 0, 0);
         status.setText("Translating…");
 
         TextView original = new TextView(a);
         original.setTextSize(14);
-        original.setTextColor(0xCCD4AF6A);
+        original.setTextColor(Ui.reading(a) ? 0xCCD4AF6A : Warm.ACC);
         original.setTypeface(Typeface.create(Typeface.SERIF, Typeface.ITALIC));
         original.setText(source);
         original.setPadding(0, 0, 0, Ui.dp(a, 12));

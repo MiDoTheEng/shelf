@@ -39,7 +39,7 @@ public class XQueueActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF15151C, 0xFF09090C}));
+                new int[]{0xFFFAF5EB, 0xFFF1E8D9}));
 
         LinearLayout bar = Ui.bar(this);
         bar.addView(Ui.barButton(this, "‹", 26, new View.OnClickListener() {
@@ -79,7 +79,7 @@ public class XQueueActivity extends Activity {
 
         empty = new TextView(this);
         empty.setTextSize(14.5f);
-        empty.setTextColor(0x99B8B2A6);
+        empty.setTextColor(0xFF6A6672);
         empty.setGravity(Gravity.CENTER);
         empty.setPadding(Ui.dp(this, 40), 0, Ui.dp(this, 40), 0);
         empty.setText("No quotes yet.\n\nQuotes you save while reading line up here, oldest first. "
@@ -138,7 +138,7 @@ public class XQueueActivity extends Activity {
                 h.setText((String) o);
                 h.setTextSize(12.5f);
                 h.setTypeface(Typeface.DEFAULT_BOLD);
-                h.setTextColor(0xCCD4AF6A);
+                h.setTextColor(0xFF86333F);
                 h.setPadding(side + Ui.dp(c, 4), Ui.dp(c, 14), side, Ui.dp(c, 4));
                 return h;
             }
@@ -150,15 +150,15 @@ public class XQueueActivity extends Activity {
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(Ui.dp(c, 18), Ui.dp(c, 16), Ui.dp(c, 18), Ui.dp(c, 16));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xFF17171D);
+            bg.setColor(0xFFFFFFFF);
             bg.setCornerRadius(Ui.dp(c, 14));
-            bg.setStroke(Ui.dp(c, first ? 1.5f : 1), first ? 0xAAD4AF6A : 0x33D4AF6A);
+            bg.setStroke(Ui.dp(c, first ? 1.5f : 1), first ? 0xAA8E6420 : 0x338E6420);
             card.setBackground(bg);
             card.setAlpha(i.posted > 0 ? 0.6f : 1f);
 
             TextView main = new TextView(c);
             main.setTypeface(Typeface.SERIF);
-            main.setTextColor(0xFFEFE8D8);
+            main.setTextColor(0xFF1A1620);
             main.setTextSize(16);
             main.setLineSpacing(Ui.dp(c, 4), 1f);
             main.setText(Quotes.quoted(i.text));
@@ -166,7 +166,7 @@ public class XQueueActivity extends Activity {
 
             TextView small = new TextView(c);
             small.setTextSize(12);
-            small.setTextColor(0xCCD4AF6A);
+            small.setTextColor(0xFF86333F);
             small.setPadding(0, Ui.dp(c, 8), 0, 0);
             String credit = Quotes.credit(i.title, i.author);
             if (i.posted > 0) {
@@ -182,7 +182,7 @@ public class XQueueActivity extends Activity {
             if (len > XQueue.LIMIT && i.posted == 0) {
                 TextView warn = new TextView(c);
                 warn.setTextSize(12);
-                warn.setTextColor(0xFFE08A7A);
+                warn.setTextColor(0xFFC62F3B);
                 warn.setPadding(0, Ui.dp(c, 6), 0, 0);
                 warn.setText("Too long for one post (" + len + " / " + XQueue.LIMIT + "). Shorten it in X before posting.");
                 card.addView(warn);

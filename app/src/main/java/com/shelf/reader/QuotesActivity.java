@@ -46,7 +46,7 @@ public class QuotesActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF15151C, 0xFF09090C}));
+                new int[]{0xFFFAF5EB, 0xFFF1E8D9}));
 
         LinearLayout bar = Ui.bar(this);
         bar.addView(Ui.barButton(this, "‹", 26, new View.OnClickListener() {
@@ -119,7 +119,7 @@ public class QuotesActivity extends Activity {
 
         empty = new TextView(this);
         empty.setTextSize(14.5f);
-        empty.setTextColor(0x99B8B2A6);
+        empty.setTextColor(0xFF6A6672);
         empty.setGravity(Gravity.CENTER);
         empty.setPadding(Ui.dp(this, 40), 0, Ui.dp(this, 40), 0);
         empty.setText(bookId == null
@@ -173,17 +173,17 @@ public class QuotesActivity extends Activity {
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(Ui.dp(c, 18), Ui.dp(c, 16), Ui.dp(c, 18), Ui.dp(c, 16));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xFF17171D);
+            bg.setColor(0xFFFFFFFF);
             bg.setCornerRadius(Ui.dp(c, 14));
-            bg.setStroke(Ui.dp(c, 1), 0x33D4AF6A);
+            bg.setStroke(Ui.dp(c, 1), 0x338E6420);
             card.setBackground(bg);
 
             TextView main = new TextView(c);
             main.setTypeface(Typeface.create(Typeface.SERIF, bookId == null ? Typeface.BOLD : Typeface.NORMAL));
-            main.setTextColor(0xFFEFE8D8);
+            main.setTextColor(0xFF1A1620);
             TextView small = new TextView(c);
             small.setTextSize(12);
-            small.setTextColor(0xCCD4AF6A);
+            small.setTextColor(0xFF86333F);
             small.setPadding(0, Ui.dp(c, 8), 0, 0);
             if (bookId == null) {
                 Quotes.BookQuotes s = sets.get(position);
